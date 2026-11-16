@@ -1,0 +1,15 @@
+# Xcode project and build output
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+
+# Swift and Xcode user state
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# Signing material
+*.p12
+*.mobileprovision
+*.cer

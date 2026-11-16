@@ -1,0 +1,32 @@
+name: ZakhoPrayer
+options:
+  bundleIdPrefix: com.waleedzaxoy
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+targets:
+  ZakhoPrayer:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer
+        PRODUCT_NAME: ZakhoPrayer
+        INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+
+schemes:
+  ZakhoPrayer:
+    build:
+      targets:
+        ZakhoPrayer: all
