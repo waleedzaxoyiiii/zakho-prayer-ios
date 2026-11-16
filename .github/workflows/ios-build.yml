@@ -29,6 +29,29 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Validate App Group and WidgetKit configuration
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          group = "group.com.waleedzaxoy.zakhoprayer"
+          for path in ("ZakhoPrayer.entitlements", "ZakhoPrayerWidgets.entitlements"):
+              with open(path, "rb") as source:
+                  entitlements = plistlib.load(source)
+              assert group in entitlements.get("com.apple.security.application-groups", []), f"{path} is missing the App Group"
+
+          project = Path("project.yml").read_text()
+          assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
+          assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
+          assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
+
+          widgets = Path("Sources/WidgetExtension/PrayerWidgets.swift").read_text()
+          for required in ("ZakhoWeatherWidget()", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
+              assert required in widgets, f"Widget implementation is missing {required}"
+          print("App Group, shared source membership, and Home/Lock Screen families are configured.")
+          PY
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \
@@ -58,6 +81,17 @@ jobs:
           APP_PATH="build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/ZakhoPrayer.app"
           xcrun simctl install "$DEVICE_ID" "$APP_PATH"
           xcrun simctl launch "$DEVICE_ID" com.waleedzaxoy.zakhoprayer.new
+          sleep 8
+          mkdir -p build/simulator-validation
+          xcrun simctl io "$DEVICE_ID" screenshot build/simulator-validation/iphone-screen.png
+
+      - name: Upload iPhone simulator screen capture
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZakhoPrayer-Simulator-Screenshot
+          path: build/simulator-validation/iphone-screen.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build unsigned iPhone app
         run: |
@@ -170,14 +204,15 @@ jobs:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [[ -n "$APPLE_CERTIFICATE_BASE64" && -n "$APPLE_CERTIFICATE_PASSWORD" && -n "$APPLE_PROVISIONING_PROFILE_BASE64" && -n "$APPLE_TEAM_ID" ]]; then
+          if [[ -n "$APPLE_CERTIFICATE_BASE64" && -n "$APPLE_CERTIFICATE_PASSWORD" && -n "$APPLE_PROVISIONING_PROFILE_BASE64" && -n "$APPLE_WIDGET_PROVISIONING_PROFILE_BASE64" && -n "$APPLE_TEAM_ID" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Apple signing inputs are configured."
+            echo "Apple signing inputs include separate app and widget profiles."
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "No Apple signing inputs; the device IPA is available unsigned for the owner's installation/signing workflow."
+            echo "Both app and widget signing profiles are required; the device IPA is available unsigned for the owner's installation/signing workflow."
           fi
 
       - name: Prepare signing assets
@@ -186,6 +221,7 @@ jobs:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_WIDGET_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE_BASE64 }}
         run: |
           set -euo pipefail
           KEYCHAIN_PATH="$RUNNER_TEMP/zakho-build.keychain-db"
@@ -194,7 +230,8 @@ jobs:
           mkdir -p "$SIGNING_DIR" "$HOME/Library/MobileDevice/Provisioning Profiles"
 
           echo -n "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$SIGNING_DIR/certificate.p12"
-          echo -n "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$SIGNING_DIR/profile.mobileprovision"
+          echo -n "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$SIGNING_DIR/app-profile.mobileprovision"
+          echo -n "$APPLE_WIDGET_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$SIGNING_DIR/widget-profile.mobileprovision"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -209,11 +246,36 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH"
           security default-keychain -s "$KEYCHAIN_PATH"
 
-          security cms -D -i "$SIGNING_DIR/profile.mobileprovision" > "$SIGNING_DIR/profile.plist"
-          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$SIGNING_DIR/profile.plist")
-          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$SIGNING_DIR/profile.plist")
-          cp "$SIGNING_DIR/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
-          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+          security cms -D -i "$SIGNING_DIR/app-profile.mobileprovision" > "$SIGNING_DIR/app-profile.plist"
+          security cms -D -i "$SIGNING_DIR/widget-profile.mobileprovision" > "$SIGNING_DIR/widget-profile.plist"
+          python3 - "$SIGNING_DIR/app-profile.plist" "$SIGNING_DIR/widget-profile.plist" "$APPLE_TEAM_ID" <<'PY'
+          import plistlib
+          import sys
+
+          expected = (
+              (sys.argv[1], "com.waleedzaxoy.zakhoprayer.new"),
+              (sys.argv[2], "com.waleedzaxoy.zakhoprayer.new.widgets"),
+          )
+          group = "group.com.waleedzaxoy.zakhoprayer"
+          team = sys.argv[3]
+          for path, bundle_id in expected:
+              with open(path, "rb") as source:
+                  profile = plistlib.load(source)
+              entitlements = profile.get("Entitlements", {})
+              assert team in profile.get("TeamIdentifier", []), f"{path} belongs to another team"
+              assert group in entitlements.get("com.apple.security.application-groups", []), f"{path} does not grant the App Group"
+              assert entitlements.get("application-identifier", "").endswith(bundle_id), f"{path} is for the wrong bundle ID"
+          print("Both provisioning profiles grant the App Group and match their respective bundle IDs.")
+          PY
+
+          APP_PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$SIGNING_DIR/app-profile.plist")
+          APP_PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$SIGNING_DIR/app-profile.plist")
+          WIDGET_PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$SIGNING_DIR/widget-profile.plist")
+          WIDGET_PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$SIGNING_DIR/widget-profile.plist")
+          cp "$SIGNING_DIR/app-profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$APP_PROFILE_UUID.mobileprovision"
+          cp "$SIGNING_DIR/widget-profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$WIDGET_PROFILE_UUID.mobileprovision"
+          echo "APP_PROFILE_NAME=$APP_PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "WIDGET_PROFILE_NAME=$WIDGET_PROFILE_NAME" >> "$GITHUB_ENV"
 
       - name: Archive and export signed IPA
         if: steps.signing.outputs.ready == 'true'
@@ -236,8 +298,13 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            ZAKHO_APP_PROFILE_NAME="$APP_PROFILE_NAME" \
+            ZAKHO_WIDGET_PROFILE_NAME="$WIDGET_PROFILE_NAME" \
             archive
+
+          APP_BUNDLE="build/ZakhoPrayer.xcarchive/Products/Applications/ZakhoPrayer.app"
+          codesign --verify --deep --strict "$APP_BUNDLE"
+          codesign --verify --strict "$APP_BUNDLE/PlugIns/ZakhoPrayerWidgets.appex"
 
           python3 - <<'PY'
           import os
@@ -248,7 +315,8 @@ jobs:
               "teamID": os.environ["APPLE_TEAM_ID"],
               "signingStyle": "manual",
               "provisioningProfiles": {
-                  "com.waleedzaxoy.zakhoprayer.new": os.environ["PROFILE_NAME"]
+                  "com.waleedzaxoy.zakhoprayer.new": os.environ["APP_PROFILE_NAME"],
+                  "com.waleedzaxoy.zakhoprayer.new.widgets": os.environ["WIDGET_PROFILE_NAME"]
               },
           }
           with open("build/ExportOptions.plist", "wb") as output:
@@ -262,6 +330,10 @@ jobs:
             -exportOptionsPlist build/ExportOptions.plist
 
           test -f build/export/ZakhoPrayer.ipa
+          mkdir -p build/signed-ipa-check
+          unzip -q build/export/ZakhoPrayer.ipa -d build/signed-ipa-check
+          codesign --verify --deep --strict build/signed-ipa-check/Payload/ZakhoPrayer.app
+          codesign --verify --strict build/signed-ipa-check/Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex
 
       - name: Upload signed iPhone IPA
         if: steps.signing.outputs.ready == 'true'

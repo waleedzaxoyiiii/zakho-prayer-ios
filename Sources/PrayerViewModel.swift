@@ -39,6 +39,19 @@ final class PrayerViewModel: ObservableObject {
         lastPrayerRefreshAttemptDate = today
         lastWeatherRefreshAttemptDate = today
 
+        SharedWidgetPrayerSettingsStore.save(SharedWidgetPrayerSettings(
+            calculationMethod: method,
+            asrSchool: school,
+            uses24HourClock: UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true,
+            offsetMinutes: [
+                "Fajr": UserDefaults.standard.integer(forKey: "prayer.offset.Fajr"),
+                "Dhuhr": UserDefaults.standard.integer(forKey: "prayer.offset.Dhuhr"),
+                "Asr": UserDefaults.standard.integer(forKey: "prayer.offset.Asr"),
+                "Maghrib": UserDefaults.standard.integer(forKey: "prayer.offset.Maghrib"),
+                "Isha": UserDefaults.standard.integer(forKey: "prayer.offset.Isha")
+            ]
+        ))
+
         async let todayRequest = prayerService.fetchPrayers(for: today, method: method, school: school)
         async let tomorrowRequest = prayerService.fetchPrayers(for: tomorrow, method: method, school: school)
 
@@ -48,13 +61,17 @@ final class PrayerViewModel: ObservableObject {
             prayers = applyOffsets(to: todayResult)
             tomorrowPrayers = applyOffsets(to: tomorrowResult)
             updateCountdown()
+            WidgetTimelineReloader.reloadAll()
         } catch {
             errorMessage = "Prayer times could not be refreshed. Check your connection and try again."
         }
 
         do {
-            weather = try await weatherService.fetchCurrentWeather()
+            let weatherSnapshot = try await weatherService.fetchCurrentWeather()
+            weather = weatherSnapshot
+            SharedWidgetWeatherStore.save(weatherSnapshot.sharedWidgetData)
             lastWeatherRefreshDate = Date()
+            WidgetTimelineReloader.reloadAll()
         } catch {
             // Prayer times remain useful even if the weather service is unavailable.
         }

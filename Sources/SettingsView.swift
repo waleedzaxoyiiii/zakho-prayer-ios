@@ -83,17 +83,26 @@ struct SettingsView: View {
                 }
 
                 Section("Widgets") {
-                    Label("Home Screen: small and medium widgets", systemImage: "square.grid.2x2")
+                    Label("Prayer and weather: small, medium, and large", systemImage: "square.grid.2x2")
+                    Label("Weather widget includes an hourly forecast", systemImage: "cloud.sun.fill")
                     Label("Lock Screen: inline, circular, and rectangular", systemImage: "lock.square")
-                    Text("Add a widget by touching and holding the Home or Lock Screen, then choose Zakho Prayer. WidgetKit refreshes on its own schedule.")
+                    Text("Open the app once to load live data. Add Zakho Prayer or Zakho Weather by touching and holding the Home or Lock Screen. WidgetKit refreshes on its own schedule and keeps the last saved weather when offline.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Data and privacy") {
-                    Text("Prayer times come from AlAdhan using the selected method and Asr school. Current weather is provided by Open-Meteo. The app uses fixed Zakho coordinates and does not request location access.")
+                    Text("Prayer times are calculated by AlAdhan for Zakho coordinates. The default is Muslim World League; Asr follows the selected school and personal adjustments. The Kurdistan Region Ministry's public services page does not list a Zakho prayer timetable, so these calculated times are not presented as an official local schedule. Confirm any local adjustment with your mosque. Weather forecasts are provided by Open-Meteo. App and widgets share the cached weather through App Group group.com.waleedzaxoy.zakhoprayer; enable it in the signing profile. The app uses fixed Zakho coordinates and does not request location access.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    Link("AlAdhan prayer-times API", destination: URL(string: "https://aladhan.com/prayer-times-api")!)
+                        .font(.footnote)
+                    Link("AlAdhan calculation methods", destination: URL(string: "https://aladhan.com/calculation-methods")!)
+                        .font(.footnote)
+                    Link("Open-Meteo forecast API and weather codes", destination: URL(string: "https://open-meteo.com/en/docs")!)
+                        .font(.footnote)
+                    Link("Kurdistan Region Ministry services", destination: URL(string: "https://gov.krd/english/government/entities/moera/services/")!)
+                        .font(.footnote)
                     Link("Dalal Bridge image credit", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Delal_Bridge_in_Zakho_(201).jpg")!)
                         .font(.footnote)
                 }
@@ -127,6 +136,7 @@ struct SettingsView: View {
             .background(Color(red: 0.035, green: 0.06, blue: 0.10))
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -134,6 +144,8 @@ struct SettingsView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
     }
 
     private func offsetStepper(_ title: String, value: Binding<Int>) -> some View {
