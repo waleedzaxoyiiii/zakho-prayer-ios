@@ -294,7 +294,7 @@ private struct DistantBirds: View {
             for index in 0..<3 {
                 let x = CGFloat(cycle) * (canvasSize.width + 70) - 35 + CGFloat(index) * 19
                 let y = canvasSize.height * CGFloat(0.31 + Double(index) * 0.045)
-                let wing = CGFloat(3.5 + (index % 2))
+                let wing: CGFloat = 3.5 + CGFloat(index % 2)
                 var bird = Path()
                 bird.move(to: CGPoint(x: x - wing, y: y))
                 bird.addQuadCurve(to: CGPoint(x: x, y: y + 1.5), control: CGPoint(x: x - wing * 0.48, y: y - 2.4))
