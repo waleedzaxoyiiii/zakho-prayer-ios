@@ -9,30 +9,33 @@ struct ContentView: View {
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            BridgeScene()
-                .ignoresSafeArea()
+        GeometryReader { geometry in
+            ZStack {
+                Color.black
+                BridgeScene()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 13) {
-                    header
-                    nextPrayerCard
-                    weatherCard
-                    prayerTimesCard
-                    footer
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        header
+                        nextPrayerCard
+                        weatherCard
+                        prayerTimesCard
+                        footer
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, geometry.safeAreaInsets.top + 8)
+                    .padding(.bottom, geometry.safeAreaInsets.bottom + 16)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 7)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                .refreshable {
+                    await viewModel.refresh()
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
             }
-            .refreshable {
-                await viewModel.refresh()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
+        .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
         .task {
@@ -65,7 +68,7 @@ struct ContentView: View {
             Image("BrandMark")
                 .resizable()
                 .scaledToFill()
-                .frame(width: 42, height: 42)
+                .frame(width: 48, height: 48)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -75,11 +78,11 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("ZAKHO PRAYER")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                     .tracking(2.1)
                     .foregroundStyle(.white)
                 Text("DALAL BRIDGE  ·  ZAKHO, IRAQ")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .tracking(1.1)
                     .foregroundStyle(.white.opacity(0.70))
             }
@@ -90,9 +93,9 @@ struct ContentView: View {
                 isShowingSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 48, height: 48)
                     .background(.ultraThinMaterial, in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
@@ -102,18 +105,18 @@ struct ContentView: View {
     }
 
     private var nextPrayerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
                     .fill(Color(red: 0.98, green: 0.76, blue: 0.43))
                     .frame(width: 7, height: 7)
                 Text("NEXT PRAYER")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .tracking(2)
                     .foregroundStyle(.white.opacity(0.78))
                 Spacer()
                 Text(viewModel.nextPrayerTime)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -123,22 +126,22 @@ struct ContentView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(viewModel.nextPrayerName)
-                        .font(.system(size: 42, weight: .semibold, design: .rounded))
+                        .font(.system(size: 48, weight: .semibold, design: .rounded))
                         .minimumScaleFactor(0.76)
                         .lineLimit(1)
                         .foregroundStyle(.white)
                     Text(formattedDate)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.72))
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("TIME LEFT")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
                         .tracking(1.4)
                         .foregroundStyle(.white.opacity(0.62))
                     Text(viewModel.countdown)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                         .minimumScaleFactor(0.8)
                         .lineLimit(1)
@@ -153,10 +156,10 @@ struct ContentView: View {
                         .frame(width: max(5, geometry.size.width * viewModel.prayerProgress))
                 }
             }
-            .frame(height: 3)
+            .frame(height: 4)
         }
-        .padding(.horizontal, 17)
-        .padding(.vertical, 15)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -168,17 +171,17 @@ struct ContentView: View {
         HStack(spacing: 10) {
             Image(systemName: viewModel.weather?.condition.symbol ?? "cloud.sun.fill")
                 .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.61))
-                .frame(width: 34, height: 34)
+                .frame(width: 40, height: 40)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(viewModel.weather?.condition.title ?? "Weather in Zakho")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                 Text("Next-prayer scene · live weather")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.66))
             }
 
@@ -186,7 +189,7 @@ struct ContentView: View {
 
             if let weather = viewModel.weather {
                 Text("\(weather.temperatureCelsius)°")
-                    .font(.system(size: 24, weight: .medium, design: .rounded))
+                    .font(.system(size: 28, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
             } else if viewModel.isLoading {
                 ProgressView().tint(.white)
@@ -196,15 +199,15 @@ struct ContentView: View {
                 Task { await viewModel.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.83))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 36, height: 36)
                     .background(.white.opacity(0.09), in: Circle())
             }
             .accessibilityLabel("Refresh prayer times and weather")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -213,20 +216,20 @@ struct ContentView: View {
     }
 
     private var prayerTimesCard: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("TODAY IN ZAKHO")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
                         .tracking(1.8)
                         .foregroundStyle(.white.opacity(0.66))
                     Text("Prayer times")
-                        .font(.system(size: 19, weight: .semibold, design: .rounded))
+                        .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                 }
                 Spacer()
                 Text("BAGHDAD TIME")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.60))
             }
@@ -260,7 +263,7 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -278,7 +281,7 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
             }
             Text("Prayer times: AlAdhan  ·  Weather: Open-Meteo")
-                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .font(.system(size: 10, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.58))
         }
         .frame(maxWidth: .infinity)
