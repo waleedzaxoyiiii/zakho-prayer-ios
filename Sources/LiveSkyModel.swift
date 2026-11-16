@@ -92,7 +92,9 @@ struct MoonPhase: Equatable {
         var cycle = value.truncatingRemainder(dividingBy: 1.0)
         if cycle < 0 { cycle += 1.0 }
         let illumination = (1.0 - cos(2.0 * Double.pi * cycle)) / 2.0
-        return MoonPhase(cycleProgress: cycle, illuminatedFraction: SkyMath.clamp(illumination, 0, 1), isWaxing: cycle < 0.5)
+        // Treat floating-point noise at the full-moon turning point as the start of waning.
+        let isWaxing = cycle < 0.5 - 1e-12
+        return MoonPhase(cycleProgress: cycle, illuminatedFraction: SkyMath.clamp(illumination, 0, 1), isWaxing: isWaxing)
     }
 }
 
