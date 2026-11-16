@@ -46,8 +46,13 @@ final class ZakhoPrayerUITests: XCTestCase {
         let toggle = app.switches["Use 24-hour clock"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         if (toggle.value as? String == "1") != enabled {
-            toggle.tap()
+            // SwiftUI exposes the full Form row as the switch's frame. Its
+            // center is label text; target the actual trailing switch control.
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         }
+        let changed = NSPredicate(format: "value == %@", enabled ? "1" : "0")
+        expectation(for: changed, evaluatedWith: toggle)
+        waitForExpectations(timeout: 5)
         capture(enabled ? "settings-24-hour" : "settings-12-hour")
         app.buttons["Done"].tap()
     }
