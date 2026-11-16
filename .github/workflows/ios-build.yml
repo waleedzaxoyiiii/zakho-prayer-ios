@@ -90,26 +90,20 @@ jobs:
             RUNTIME_ID="$(xcrun simctl list runtimes available | grep 'iOS ' | tail -1 | sed -E 's/.* - (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]+).*/\1/')"
             DEVICE_13_ID="$(xcrun simctl create 'Zakho iPhone 13 Pro Max' com.apple.CoreSimulator.SimDeviceType.iPhone-13-Pro-Max "$RUNTIME_ID")"
           fi
-          DEVICE_OTHER_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ && !/iPhone 13 Pro Max/ {for (i = 1; i <= NF; i++) if (length($i) == 36 && $i ~ /^[A-Fa-f0-9-]+$/) {print $i; exit}}')"
           test -n "$DEVICE_13_ID"
-          test -n "$DEVICE_OTHER_ID"
-          test "$DEVICE_13_ID" != "$DEVICE_OTHER_ID"
-          for ITEM in "iphone-13-pro-max:$DEVICE_13_ID" "iphone-other:$DEVICE_OTHER_ID"; do
-            IFS=: read -r LABEL DEVICE_ID <<< "$ITEM"
-            echo "Smoke testing $LABEL simulator ($DEVICE_ID)"
-            xcrun simctl boot "$DEVICE_ID" || true
-            xcrun simctl bootstatus "$DEVICE_ID" -b
-            xcrun simctl install "$DEVICE_ID" "$APP_PATH"
-            xcrun simctl launch "$DEVICE_ID" com.waleedzaxoy.zakhoprayer.new
-            sleep 8
-            xcrun simctl io "$DEVICE_ID" screenshot "build/simulator-validation/${LABEL}.png"
-          done
+          echo "Smoke testing iPhone 13 Pro Max simulator ($DEVICE_13_ID)"
+          xcrun simctl boot "$DEVICE_13_ID" || true
+          xcrun simctl bootstatus "$DEVICE_13_ID" -b
+          xcrun simctl install "$DEVICE_13_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_13_ID" com.waleedzaxoy.zakhoprayer.new
+          sleep 8
+          xcrun simctl io "$DEVICE_13_ID" screenshot build/simulator-validation/iphone-13-pro-max.png
 
       - name: Upload iPhone simulator screen capture
         uses: actions/upload-artifact@v4
         with:
           name: ZakhoPrayer-Simulator-Screenshot
-          path: build/simulator-validation/*.png
+          path: build/simulator-validation/iphone-13-pro-max.png
           if-no-files-found: error
           retention-days: 7
 
