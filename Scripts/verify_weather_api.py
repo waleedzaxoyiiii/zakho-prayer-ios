@@ -3,10 +3,13 @@
 
 from datetime import datetime, timezone
 from math import asin, cos, isfinite, radians, sin, sqrt
+from time import sleep
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 import json
+import sys
 
 LATITUDE = 37.14871
 LONGITUDE = 42.68591
@@ -42,11 +45,32 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(f"Weather API check failed: {message}")
 
 
+def fetch_payload(request: Request, attempts: int = 3) -> dict:
+    for attempt in range(1, attempts + 1):
+        try:
+            with urlopen(request, timeout=25) as response:
+                require(response.status == 200, f"unexpected HTTP status {response.status}")
+                return json.load(response)
+        except HTTPError as error:
+            if error.code < 500 or attempt == attempts:
+                raise SystemExit(f"Weather API check failed: HTTP {error.code} after {attempt} attempt(s)") from error
+        except (URLError, OSError) as error:
+            if attempt == attempts:
+                raise SystemExit(f"Weather API check failed after {attempts} attempts: {error}") from error
+
+        delay_seconds = min(2 ** attempt, 8)
+        print(
+            f"Open-Meteo connection attempt {attempt}/{attempts} failed; retrying in {delay_seconds}s.",
+            file=sys.stderr,
+        )
+        sleep(delay_seconds)
+
+    raise SystemExit("Weather API check failed without a response.")
+
+
 url = "https://api.open-meteo.com/v1/forecast?" + urlencode(PARAMETERS)
 request = Request(url, headers={"User-Agent": "ZakhoPrayer-Weather-Verification/1.0"})
-with urlopen(request, timeout=25) as response:
-    require(response.status == 200, f"unexpected HTTP status {response.status}")
-    payload = json.load(response)
+payload = fetch_payload(request)
 
 require(payload.get("timezone") == "Asia/Baghdad", "timezone is not Asia/Baghdad")
 resolved_lat = float(payload["latitude"])
