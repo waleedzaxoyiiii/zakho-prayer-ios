@@ -344,7 +344,7 @@ private struct PrayerWidgetView: View {
                     .font(.system(size: 9, weight: .bold, design: .rounded))
             }
             .gaugeStyle(.accessoryCircularCapacity)
-            .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+            .tint(AppAccentColor.widgetColor)
         }
     }
 
@@ -404,7 +404,7 @@ private struct PrayerWidgetView: View {
                     Spacer(minLength: 2)
                     Image(systemName: "calendar")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                        .foregroundStyle(AppAccentColor.widgetColor)
                 }
                 .foregroundStyle(.white.opacity(0.82))
                 Spacer(minLength: 0)
@@ -414,7 +414,7 @@ private struct PrayerWidgetView: View {
                     .minimumScaleFactor(0.7)
                 Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
                     .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .foregroundStyle(AppAccentColor.widgetColor)
                 Divider().overlay(.white.opacity(0.35))
                 ForEach(Array(entry.upcoming.dropFirst().prefix(2))) { prayer in
                     HStack(spacing: 4) {
@@ -450,7 +450,7 @@ private struct PrayerWidgetView: View {
                         .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                     Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                        .foregroundStyle(AppAccentColor.widgetColor)
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -495,7 +495,7 @@ private struct PrayerWidgetView: View {
                             .lineLimit(1)
                         Text("\(entry.nextTime) · \(AppLanguage.countdown(entry.countdown))")
                             .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                     }
                 }
                 Divider().overlay(.white.opacity(0.33))
@@ -526,7 +526,7 @@ private struct PrayerWidgetView: View {
                     .foregroundStyle(prayer.name == entry.nextName ? Color.white : Color.white.opacity(0.78))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(prayer.name == entry.nextName ? Color(red: 0.72, green: 0.49, blue: 0.29).opacity(0.42) : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .background(prayer.name == entry.nextName ? AppAccentColor.widgetColor.opacity(0.42) : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
             }
         }
@@ -540,7 +540,7 @@ private struct PrayerWidgetView: View {
                 .font(.system(size: 9, weight: .bold, design: .rounded))
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+        .tint(AppAccentColor.widgetColor)
     }
 
     private var scheduleRectangularWidget: some View {
@@ -575,7 +575,7 @@ private struct PrayerWidgetView: View {
                     .minimumScaleFactor(0.68)
                 Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
                     .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .foregroundStyle(AppAccentColor.widgetColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -606,7 +606,7 @@ private struct PrayerWidgetView: View {
                         Text(AppLanguage.countdown(entry.countdown))
                     }
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .foregroundStyle(AppAccentColor.widgetColor)
                     HStack(spacing: 9) {
                         ForEach(Array(entry.upcoming.dropFirst().prefix(2))) { prayer in
                             HStack(spacing: 3) {
@@ -644,7 +644,7 @@ private struct PrayerWidgetView: View {
                             .font(.system(size: 22, weight: .semibold, design: .rounded))
                         Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
                             .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                     }
                     Spacer(minLength: 0)
                 }
@@ -670,7 +670,7 @@ private struct PrayerWidgetView: View {
                 .font(.system(size: 9, weight: .bold, design: .rounded))
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+        .tint(AppAccentColor.widgetColor)
     }
 
     private var countdownRectangularWidget: some View {
@@ -703,7 +703,7 @@ private struct PrayerWidgetView: View {
             Circle().stroke(Color.white.opacity(0.22), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: CGFloat(min(1, max(0, entry.progress))))
-                .stroke(Color(red: 1.0, green: 0.78, blue: 0.48), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(AppAccentColor.widgetColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(AppLanguage.countdown(entry.shortCountdown))
                 .font(.system(size: max(10, size * 0.18), weight: .bold, design: .rounded).monospacedDigit())
@@ -741,7 +741,7 @@ private struct PrayerWidgetView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.nextTime == "--:--" ? AppLanguage.localizedDynamic(entry.countdown) : "\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
                         .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                        .foregroundStyle(AppAccentColor.widgetColor)
                     Spacer(minLength: 1)
                 }
                 Text(entry.nextTime == "--:--" ? "OPEN APP TO LOAD" : "NEXT PRAYER")
@@ -774,7 +774,7 @@ private struct PrayerWidgetView: View {
                         .foregroundStyle(.white.opacity(0.84))
                     Text(entry.countdown.isEmpty ? AppLanguage.localizedDynamic("Open app to load") : AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
                         .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                        .foregroundStyle(AppAccentColor.widgetColor)
                     if let weather = entry.weather {
                         Label("\(Int(weather.temperatureCelsius.rounded()))°  ·  \(WeatherCondition(weatherCode: weather.weatherCode).title)", systemImage: WeatherCondition(weatherCode: weather.weatherCode).symbol)
                             .font(.system(size: 8, weight: .medium, design: .rounded))
@@ -833,7 +833,7 @@ private struct PrayerWidgetView: View {
                             .minimumScaleFactor(0.7)
                         Text(entry.nextTime == "--:--" ? AppLanguage.localizedDynamic(entry.countdown) : "\(entry.nextTime)  ·  \(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))")
                             .font(.system(size: 14, weight: .medium, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                     }
                     Spacer(minLength: 8)
                     if let weather = entry.weather {
@@ -896,7 +896,7 @@ private struct PrayerWidgetView: View {
                 .foregroundStyle(.white.opacity(0.78))
             Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                .foregroundStyle(AppAccentColor.widgetColor)
             Text("\(Int(hour.temperatureCelsius.rounded()))°")
                 .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
@@ -971,7 +971,7 @@ private struct ZakhoWeatherWidgetView: View {
                     HStack(alignment: .center, spacing: 5) {
                         Image(systemName: WeatherCondition(weatherCode: weather.weatherCode).symbol)
                             .font(.system(size: 25, weight: .medium))
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                         Spacer(minLength: 0)
                         Text("\(Int(weather.temperatureCelsius.rounded()))°")
                             .font(.system(size: 33, weight: .semibold, design: .rounded))
@@ -1011,11 +1011,11 @@ private struct ZakhoWeatherWidgetView: View {
                         Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
                             .font(.system(size: 7, weight: .bold, design: .rounded))
                             .tracking(0.45)
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                         HStack(spacing: 7) {
                             Image(systemName: WeatherCondition(weatherCode: weather.weatherCode).symbol)
                                 .font(.system(size: 24, weight: .medium))
-                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                                .foregroundStyle(AppAccentColor.widgetColor)
                             Text("\(Int(weather.temperatureCelsius.rounded()))°")
                                 .font(.system(size: 34, weight: .semibold, design: .rounded))
                                 .minimumScaleFactor(0.8)
@@ -1048,7 +1048,7 @@ private struct ZakhoWeatherWidgetView: View {
                                     Text(formattedWidgetHour(hour.time))
                                         .frame(width: 38, alignment: .leading)
                                     Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
-                                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                                        .foregroundStyle(AppAccentColor.widgetColor)
                                     Spacer(minLength: 1)
                                     Text("\(Int(hour.temperatureCelsius.rounded()))°")
                                         .monospacedDigit()
@@ -1082,7 +1082,7 @@ private struct ZakhoWeatherWidgetView: View {
                             Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
                                 .font(.system(size: 8, weight: .bold, design: .rounded))
                                 .tracking(0.55)
-                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                                .foregroundStyle(AppAccentColor.widgetColor)
                             Text("\(Int(weather.temperatureCelsius.rounded()))°")
                                 .font(.system(size: 43, weight: .semibold, design: .rounded))
                             Text(WeatherCondition(weatherCode: weather.weatherCode).title)
@@ -1091,7 +1091,7 @@ private struct ZakhoWeatherWidgetView: View {
                         Spacer(minLength: 8)
                         Image(systemName: WeatherCondition(weatherCode: weather.weatherCode).symbol)
                             .font(.system(size: 37, weight: .medium))
-                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                            .foregroundStyle(AppAccentColor.widgetColor)
                     }
 
                     HStack(spacing: 14) {
@@ -1122,7 +1122,7 @@ private struct ZakhoWeatherWidgetView: View {
                                         .foregroundStyle(.white.opacity(0.78))
                                     Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
                                         .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                                        .foregroundStyle(AppAccentColor.widgetColor)
                                     Text("\(Int(hour.temperatureCelsius.rounded()))°")
                                         .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                                     if hour.precipitationProbability > 0 {
@@ -1159,7 +1159,7 @@ private struct ZakhoWeatherWidgetView: View {
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                 }
                 .gaugeStyle(.accessoryCircular)
-                .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+                .tint(AppAccentColor.widgetColor)
             } else {
                 Image(systemName: "cloud")
             }
@@ -1216,7 +1216,7 @@ private struct ZakhoWeatherWidgetView: View {
         VStack(spacing: 8) {
             Image(systemName: "cloud.sun.fill")
                 .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                .foregroundStyle(AppAccentColor.widgetColor)
             Text("Open Zakho Prayer")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
             Text("to load live weather")
