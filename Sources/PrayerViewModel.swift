@@ -15,6 +15,8 @@ final class PrayerViewModel: ObservableObject {
     private var tomorrowPrayers: [Prayer] = []
     private var lastPrayerRefreshDay: Date?
     private var lastWeatherRefreshDate = Date.distantPast
+    private var lastPrayerRefreshAttemptDate = Date.distantPast
+    private var lastWeatherRefreshAttemptDate = Date.distantPast
     private var isRefreshing = false
     private let prayerService = PrayerService()
     private let weatherService = WeatherService()
@@ -31,17 +33,18 @@ final class PrayerViewModel: ObservableObject {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = baghdadTimeZone
         let today = Date()
-        lastPrayerRefreshDay = calendar.startOfDay(for: today)
-        lastWeatherRefreshDate = today
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let method = UserDefaults.standard.object(forKey: "prayer.method") as? Int ?? 3
         let school = UserDefaults.standard.object(forKey: "prayer.school") as? Int ?? 0
+        lastPrayerRefreshAttemptDate = today
+        lastWeatherRefreshAttemptDate = today
 
         async let todayRequest = prayerService.fetchPrayers(for: today, method: method, school: school)
         async let tomorrowRequest = prayerService.fetchPrayers(for: tomorrow, method: method, school: school)
 
         do {
             let (todayResult, tomorrowResult) = try await (todayRequest, tomorrowRequest)
+            lastPrayerRefreshDay = calendar.startOfDay(for: today)
             prayers = applyOffsets(to: todayResult)
             tomorrowPrayers = applyOffsets(to: tomorrowResult)
             updateCountdown()
@@ -51,6 +54,7 @@ final class PrayerViewModel: ObservableObject {
 
         do {
             weather = try await weatherService.fetchCurrentWeather()
+            lastWeatherRefreshDate = Date()
         } catch {
             // Prayer times remain useful even if the weather service is unavailable.
         }
@@ -62,10 +66,12 @@ final class PrayerViewModel: ObservableObject {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = baghdadTimeZone
         let now = Date()
-        let needsNewDay = lastPrayerRefreshDay.map { !calendar.isDate($0, inSameDayAs: now) } ?? false
+        let needsNewDay = lastPrayerRefreshDay.map { !calendar.isDate($0, inSameDayAs: now) } ?? true
+        let prayerRetryIsDue = now.timeIntervalSince(lastPrayerRefreshAttemptDate) >= 300
         let weatherIsStale = now.timeIntervalSince(lastWeatherRefreshDate) >= 3600
+        let weatherRetryIsDue = now.timeIntervalSince(lastWeatherRefreshAttemptDate) >= 300
 
-        if needsNewDay || weatherIsStale {
+        if (needsNewDay && prayerRetryIsDue) || (weatherIsStale && weatherRetryIsDue) {
             Task { await refresh() }
         } else {
             updateCountdown()
@@ -113,6 +119,10 @@ final class PrayerViewModel: ObservableObject {
         guard let next = allCandidates
             .filter({ $0.1 > now })
             .min(by: { $0.1 < $1.1 }) else {
+            nextPrayerName = "Unavailable"
+            nextPrayerTime = "--:--"
+            countdown = "Prayer times unavailable"
+            prayerProgress = 0
             return
         }
 

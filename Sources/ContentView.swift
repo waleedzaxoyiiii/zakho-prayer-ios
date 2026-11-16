@@ -179,7 +179,6 @@ struct ContentView: View {
                 Text("\(weather.temperatureCelsius)°")
                     .font(.system(size: 24, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
-                    .contentTransition(.numericText())
             } else if viewModel.isLoading {
                 ProgressView().tint(.white)
             }
