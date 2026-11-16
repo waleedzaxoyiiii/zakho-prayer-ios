@@ -29,18 +29,10 @@ private struct PrayerWidgetEntry: TimelineEntry {
 }
 
 private struct PrayerWidgetProvider: TimelineProvider {
+    private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+
     func placeholder(in context: Context) -> PrayerWidgetEntry {
-        PrayerWidgetEntry(
-            date: Date(),
-            nextName: "Open Zakho Prayer",
-            nextTime: "--:--",
-            countdown: "",
-            shortCountdown: "--",
-            progress: 0,
-            today: [],
-            weather: nil,
-            backgroundName: "BridgeNight"
-        )
+        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
@@ -49,96 +41,91 @@ private struct PrayerWidgetProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerWidgetEntry>) -> Void) {
         Task {
-            let entry = await makeEntry()
-            let weatherIsFresh = entry.weather.map { Date().timeIntervalSince($0.lastUpdated) < 60 * 60 } ?? false
-            let delay: TimeInterval = weatherIsFresh ? 30 * 60 : 10 * 60
-            completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(delay))))
+            let now = Date()
+            let settings = SharedWidgetPrayerSettingsStore.load()
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let baseDay = calendar.startOfDay(for: now)
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? baseDay
+            async let todayResult = loadOrFetchPrayers(for: now, settings: settings)
+            async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings)
+            async let weatherResult = loadOrFetchWeather()
+            let today = await todayResult
+            let tomorrowPrayers = await tomorrowResult
+            let weather = await weatherResult
+
+            let endOfBaseDay = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? now.addingTimeInterval(30 * 60)
+            var dates = (0...30).compactMap { calendar.date(byAdding: .minute, value: $0, to: now) }.filter { $0 < endOfBaseDay }
+            let boundaries = today.compactMap { prayerDate($0.time, on: now) }
+                + tomorrowPrayers.compactMap { prayerDate($0.time, on: tomorrow) }
+            dates.append(contentsOf: boundaries.filter { $0 >= now && $0 < endOfBaseDay && $0 <= now.addingTimeInterval(30 * 60) })
+            let uniqueDates = Array(Set(dates.map { Int($0.timeIntervalSince1970) })).sorted().compactMap { Date(timeIntervalSince1970: TimeInterval($0)) }
+            let entries = uniqueDates.map { makeEntry(at: $0, baseDay: baseDay, nextDay: tomorrow, today: today, tomorrow: tomorrowPrayers, weather: weather, settings: settings) }
+            let lastDate = entries.last?.date ?? now.addingTimeInterval(30 * 60)
+            completion(Timeline(entries: entries, policy: .after(min(lastDate, endOfBaseDay))))
         }
     }
 
     private func makeEntry() async -> PrayerWidgetEntry {
         let now = Date()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
         let settings = SharedWidgetPrayerSettingsStore.load()
-
-        async let todayResult = fetchPrayers(for: now, settings: settings)
-        async let tomorrowResult = fetchPrayers(for: tomorrow, settings: settings)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let baseDay = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? baseDay
+        async let todayResult = loadOrFetchPrayers(for: now, settings: settings)
+        async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings)
         async let weatherResult = loadOrFetchWeather()
-        let today = await todayResult
-        let tomorrowPrayers = await tomorrowResult
-        let weather = await weatherResult
+        return makeEntry(at: now, baseDay: baseDay, nextDay: tomorrow, today: await todayResult, tomorrow: await tomorrowResult, weather: await weatherResult, settings: settings)
+    }
 
+    private func makeEntry(at date: Date, baseDay: Date, nextDay: Date, today: [WidgetPrayerTime], tomorrow: [WidgetPrayerTime], weather: SharedWidgetWeather?, settings: SharedWidgetPrayerSettings) -> PrayerWidgetEntry {
         let todayCandidates = today.compactMap { prayer -> (WidgetPrayerTime, Date)? in
-            guard let date = prayerDate(prayer.time, on: now) else { return nil }
-            return (prayer, date)
+            guard let prayerDate = prayerDate(prayer.time, on: baseDay) else { return nil }
+            return (prayer, prayerDate)
         }
-        let tomorrowCandidates = tomorrowPrayers.compactMap { prayer -> (WidgetPrayerTime, Date)? in
-            guard let date = prayerDate(prayer.time, on: tomorrow) else { return nil }
-            return (prayer, date)
+        let tomorrowCandidates = tomorrow.compactMap { prayer -> (WidgetPrayerTime, Date)? in
+            guard let prayerDate = prayerDate(prayer.time, on: nextDay) else { return nil }
+            return (prayer, prayerDate)
         }
         let all = todayCandidates + tomorrowCandidates
-        let next = all.filter { $0.1 > now }.min(by: { $0.1 < $1.1 })
-        let previous = all.filter { $0.1 <= now }.max(by: { $0.1 < $1.1 })
-        let displayedToday = today.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock)) }
+        let next = all.filter { $0.1 > date }.min(by: { $0.1 < $1.1 })
+        let previous = all.filter { $0.1 <= date }.max(by: { $0.1 < $1.1 })
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let displayedPrayers = calendar.isDate(date, inSameDayAs: baseDay) ? today : calendar.isDate(date, inSameDayAs: nextDay) ? tomorrow : []
+        let displayedToday = displayedPrayers.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock)) }
 
         guard let next else {
-            return PrayerWidgetEntry(
-                date: now,
-                nextName: "Prayer times unavailable",
-                nextTime: "--:--",
-                countdown: "Open app to retry",
-                shortCountdown: "--",
-                progress: 0,
-                today: displayedToday,
-                weather: weather,
-                backgroundName: sceneBackground(nextPrayer: "", weather: weather, date: now)
-            )
+            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(nextPrayer: "", weather: weather, date: date))
         }
-
-        let minutesRemaining = max(0, Int(next.1.timeIntervalSince(now) / 60))
+        let minutesRemaining = max(0, Int(next.1.timeIntervalSince(date) / 60))
         let hours = minutesRemaining / 60
         let minutes = minutesRemaining % 60
         let countdown = hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
         let shortCountdown = hours > 0 ? "\(hours)h" : "\(minutes)m"
-        let previousDate = previous?.1 ?? now
+        let previousDate = previous?.1 ?? date
         let totalInterval = next.1.timeIntervalSince(previousDate)
-        let progress = totalInterval > 0 ? min(1, max(0, now.timeIntervalSince(previousDate) / totalInterval)) : 0
-
-        return PrayerWidgetEntry(
-            date: now,
-            nextName: next.0.name,
-            nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock),
-            countdown: countdown,
-            shortCountdown: shortCountdown,
-            progress: progress,
-            today: displayedToday,
-            weather: weather,
-            backgroundName: sceneBackground(nextPrayer: next.0.name, weather: weather, date: now)
-        )
+        let progress = totalInterval > 0 ? min(1, max(0, date.timeIntervalSince(previousDate) / totalInterval)) : 0
+        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(nextPrayer: next.0.name, weather: weather, date: date))
     }
 
-    private func fetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
+    private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
+        if let snapshot = SharedPrayerSnapshotStore.load(for: date, method: settings.calculationMethod, school: settings.asrSchool) {
+            return SharedPrayerSnapshotStore.prayers(from: snapshot, offsets: settings.offsetMinutes).map { WidgetPrayerTime(name: $0.name, time: $0.rawTime) }
+        }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+        calendar.timeZone = timeZone
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
+        formatter.timeZone = timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "dd-MM-yyyy"
-
         var components = URLComponents()
         components.scheme = "https"
         components.host = "api.aladhan.com"
         components.path = "/v1/timings/\(formatter.string(from: date))"
-        components.queryItems = [
-            URLQueryItem(name: "latitude", value: "37.1445"),
-            URLQueryItem(name: "longitude", value: "42.6856"),
-            URLQueryItem(name: "method", value: String(settings.calculationMethod)),
-            URLQueryItem(name: "school", value: String(settings.asrSchool))
-        ]
-
+        components.queryItems = [URLQueryItem(name: "latitude", value: "37.1445"), URLQueryItem(name: "longitude", value: "42.6856"), URLQueryItem(name: "method", value: String(settings.calculationMethod)), URLQueryItem(name: "school", value: String(settings.asrSchool))]
         guard let url = components.url else { return [] }
         do {
             var request = URLRequest(url: url)
@@ -146,36 +133,30 @@ private struct PrayerWidgetProvider: TimelineProvider {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return [] }
             let decoded = try JSONDecoder().decode(AlAdhanWidgetResponse.self, from: data)
-            return ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].compactMap { name in
+            let raw = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].compactMap { name -> SharedPrayerSnapshot.SharedPrayer? in
                 guard let value = decoded.data.timings[name] else { return nil }
-                let rawTime = String(value.prefix(5))
-                let offset = settings.offsetMinutes[name] ?? 0
-                guard let adjusted = addingMinutes(offset, to: rawTime) else { return nil }
-                return WidgetPrayerTime(name: name, time: adjusted)
+                return .init(name: name, rawTime: String(value.prefix(5)))
             }
+            SharedPrayerSnapshotStore.save(raw, for: date, method: settings.calculationMethod, school: settings.asrSchool)
+            return SharedPrayerSnapshotStore.prayers(from: .init(dayKey: SharedPrayerSnapshotStore.dayKey(for: date), calculationMethod: settings.calculationMethod, asrSchool: settings.asrSchool, prayers: raw), offsets: settings.offsetMinutes).map { WidgetPrayerTime(name: $0.name, time: $0.rawTime) }
         } catch {
             return []
         }
     }
 
     private func loadOrFetchWeather() async -> SharedWidgetWeather? {
-        if let fresh = SharedWidgetWeatherStore.cachedWeather(maxAge: 20 * 60) {
-            return fresh
-        }
+        if let fresh = SharedWidgetWeatherStore.cachedWeather(maxAge: 20 * 60) { return fresh }
         do {
-            let snapshot = try await WeatherService().fetchCurrentWeather()
-            let shared = snapshot.sharedWidgetData
+            let shared = try await WeatherService().fetchCurrentWeather().sharedWidgetData
             SharedWidgetWeatherStore.save(shared)
             return shared
-        } catch {
-            return SharedWidgetWeatherStore.load()
-        }
+        } catch { return SharedWidgetWeatherStore.load() }
     }
 
     private func addingMinutes(_ minutesToAdd: Int, to time: String) -> String? {
         let parts = time.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
-        let adjusted = (hour * 60 + minute + minutesToAdd + 24 * 60) % (24 * 60)
+        let adjusted = (hour * 60 + minute + minutesToAdd + 1440) % 1440
         return String(format: "%02d:%02d", adjusted / 60, adjusted % 60)
     }
 
@@ -183,12 +164,11 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let parts = time.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return time }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
-        let start = calendar.startOfDay(for: Date())
-        guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: start) else { return time }
+        calendar.timeZone = timeZone
+        guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: Date())) else { return time }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US")
-        formatter.timeZone = calendar.timeZone
+        formatter.timeZone = timeZone
         formatter.dateFormat = use24HourClock ? "HH:mm" : "h:mm a"
         return formatter.string(from: date)
     }
@@ -197,15 +177,12 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let parts = time.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+        calendar.timeZone = timeZone
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: day))
     }
 
     private func sceneBackground(nextPrayer: String, weather: SharedWidgetWeather?, date: Date) -> String {
-        if let code = weather?.weatherCode,
-           (45...48).contains(code) || (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) {
-            return "BridgeRain"
-        }
+        if let code = weather?.weatherCode, (45...48).contains(code) || (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) { return "BridgeRain" }
         switch nextPrayer {
         case "Fajr", "Maghrib": return "BridgeDawn"
         case "Dhuhr", "Asr": return "BridgeDay"
@@ -213,7 +190,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
         default:
             if weather?.isDay == false { return "BridgeNight" }
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+            calendar.timeZone = timeZone
             let hour = calendar.component(.hour, from: date)
             return (5..<8).contains(hour) || (16..<20).contains(hour) ? "BridgeDawn" : "BridgeDay"
         }

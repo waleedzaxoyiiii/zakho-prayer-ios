@@ -39,6 +39,9 @@ struct SettingsView: View {
 
                     Toggle("Use 24-hour clock", isOn: $uses24HourClock)
                         .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
+                        .onChange(of: uses24HourClock) { _ in
+                            viewModel.syncSettings()
+                        }
                 }
 
                 Section {
@@ -49,7 +52,7 @@ struct SettingsView: View {
                     }
                     .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
 
-                    Text("The scene follows the upcoming prayer: Fajr uses dawn, Dhuhr and Asr use day, Maghrib uses sunset, and Isha uses night. Automatic switches to the rainy scene during rain or storms and adds snow or fog effects. Next prayer only ignores weather; Weather priority also uses the cloudy scene. Weather comes from Open-Meteo for Zakho and refreshes with the app.")
+                    Text("The scene follows the upcoming prayer: Fajr uses dawn, Dhuhr and Asr use daytime, Maghrib uses a warm sunset treatment, and Isha uses night. Automatic switches to the rainy scene during rain or storms, adds snow or fog effects, and softens the scene under clouds. Next prayer only ignores weather; Weather priority emphasizes cloud cover. Weather comes from Open-Meteo for Zakho and refreshes with the app.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {

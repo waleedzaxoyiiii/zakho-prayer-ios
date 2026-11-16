@@ -5,43 +5,55 @@ struct BridgeScene: View {
     @AppStorage("scene.mode") private var sceneMode = "Automatic"
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 300)) { timeline in
-            let condition = viewModel.weather?.condition
-            let isDay = viewModel.weather?.isDay
-            let nextPrayer = viewModel.nextPrayerName
-            let imageName = sceneImage(for: timeline.date, nextPrayer: nextPrayer, condition: condition, isDay: isDay)
-
-            ZStack {
-                Image(imageName)
-                    .resizable()
-                    .scaledToFill()
-
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.42), location: 0.0),
-                        .init(color: Color.black.opacity(0.04), location: 0.36),
-                        .init(color: Color.black.opacity(0.18), location: 0.62),
-                        .init(color: Color.black.opacity(0.68), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
+        GeometryReader { geometry in
+            TimelineView(.periodic(from: .now, by: 300)) { timeline in
+                let condition = viewModel.weather?.condition
+                let isDay = viewModel.weather?.isDay
+                let nextPrayer = viewModel.nextPrayerName
+                let imageName = sceneImage(
+                    for: timeline.date,
+                    nextPrayer: nextPrayer,
+                    condition: condition,
+                    isDay: isDay
                 )
 
-                if sceneMode != "Time of day" {
-                    if condition == .rain || condition == .thunderstorm {
-                        WeatherTexture(isSnow: false)
-                            .opacity(0.38)
-                    } else if condition == .snow {
-                        WeatherTexture(isSnow: true)
-                            .opacity(0.30)
-                    } else if condition == .fog {
-                        LinearGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    }
+                ZStack {
+                    // Keep a colored fallback visible if an asset catalog image cannot load.
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.24, green: 0.36, blue: 0.48),
+                            Color(red: 0.64, green: 0.48, blue: 0.34),
+                            Color(red: 0.08, green: 0.12, blue: 0.18)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: max(1, geometry.size.width), height: max(1, geometry.size.height))
+                        .clipped()
+
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.34), location: 0.0),
+                            .init(color: Color.black.opacity(0.02), location: 0.34),
+                            .init(color: Color.black.opacity(0.18), location: 0.62),
+                            .init(color: Color.black.opacity(0.66), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+
+                    prayerAtmosphere(for: nextPrayer)
+                    weatherOverlay(for: condition)
                 }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+                .animation(.easeInOut(duration: 1.4), value: imageName)
+                .animation(.easeInOut(duration: 1.0), value: condition)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .animation(.easeInOut(duration: 1.4), value: imageName)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -51,21 +63,71 @@ struct BridgeScene: View {
     private func sceneImage(for date: Date, nextPrayer: String, condition: WeatherCondition?, isDay: Bool?) -> String {
         let prayerScene = sceneForNextPrayer(nextPrayer, date: date, isDay: isDay)
 
-        // The existing "Time of day" preference is retained for saved settings,
-        // but now means that the next prayer chooses the scene without weather overrides.
+        // The next-prayer-only setting intentionally ignores current weather.
         if sceneMode == "Time of day" {
             return prayerScene
         }
 
-        if condition == .rain || condition == .thunderstorm || condition == .fog {
-            return "BridgeRain"
-        }
-
-        if sceneMode == "Weather first" && condition == .cloudy {
+        if condition == .rain || condition == .thunderstorm {
             return "BridgeRain"
         }
 
         return prayerScene
+    }
+
+    @ViewBuilder
+    private func prayerAtmosphere(for nextPrayer: String) -> some View {
+        if nextPrayer == "Fajr" && sceneMode != "Time of day" {
+            LinearGradient(
+                colors: [.orange.opacity(0.20), .clear, .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .blendMode(.screen)
+        } else if nextPrayer == "Maghrib" && sceneMode != "Time of day" {
+            LinearGradient(
+                colors: [.clear, .orange.opacity(0.16), .pink.opacity(0.20)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .blendMode(.screen)
+        }
+    }
+
+    @ViewBuilder
+    private func weatherOverlay(for condition: WeatherCondition?) -> some View {
+        if sceneMode != "Time of day" {
+            if condition == .rain || condition == .thunderstorm {
+                WeatherTexture(isSnow: false)
+                    .opacity(0.38)
+            } else if condition == .snow {
+                WeatherTexture(isSnow: true)
+                    .opacity(0.30)
+            } else if condition == .fog {
+                LinearGradient(
+                    colors: [.white.opacity(0.22), .white.opacity(0.04), .white.opacity(0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .blur(radius: 5)
+            } else if condition == .cloudy {
+                LinearGradient(
+                    colors: [
+                        .gray.opacity(sceneMode == "Weather first" ? 0.31 : 0.20),
+                        .black.opacity(0.08),
+                        .gray.opacity(0.22)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else if condition == .partlyCloudy {
+                LinearGradient(
+                    colors: [.white.opacity(0.08), .clear, .gray.opacity(0.10)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
     }
 
     private func sceneForNextPrayer(_ nextPrayer: String, date: Date, isDay: Bool?) -> String {

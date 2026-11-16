@@ -52,5 +52,6 @@ struct PrayerRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(prayer.name), \(displayTime)\(isNext ? ", next prayer" : "")")
+        .accessibilityIdentifier("prayer-row-\(prayer.name)")
     }
 }

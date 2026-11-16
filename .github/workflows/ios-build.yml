@@ -92,6 +92,7 @@ jobs:
           fi
           test -n "$DEVICE_13_ID"
           echo "Smoke testing iPhone 13 Pro Max simulator ($DEVICE_13_ID)"
+          echo "DEVICE_13_ID=$DEVICE_13_ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE_13_ID" || true
           xcrun simctl bootstatus "$DEVICE_13_ID" -b
           xcrun simctl install "$DEVICE_13_ID" "$APP_PATH"
@@ -99,11 +100,39 @@ jobs:
           sleep 8
           xcrun simctl io "$DEVICE_13_ID" screenshot build/simulator-validation/iphone-13-pro-max.png
 
+      - name: Reject black letterboxing on iPhone 13 Pro Max
+        run: |
+          set -euo pipefail
+          python3 -m venv build/validation-venv
+          build/validation-venv/bin/pip install --quiet Pillow
+          build/validation-venv/bin/python Scripts/validate_screenshot.py build/simulator-validation/iphone-13-pro-max.png | tee build/simulator-validation/screen-validation.json
+
+      - name: Test full-screen bounds and live 12/24-hour settings
+        run: |
+          xcodebuild test \
+            -project ZakhoPrayer.xcodeproj \
+            -scheme ZakhoPrayerUITests \
+            -destination "platform=iOS Simulator,id=$DEVICE_13_ID" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath build/UITestDerivedData \
+            -resultBundlePath build/simulator-validation/ZakhoPrayerUITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export UI-test screenshots
+        if: always()
+        run: |
+          if [ -d build/simulator-validation/ZakhoPrayerUITests.xcresult ]; then
+            xcrun xcresulttool export attachments \
+              --path build/simulator-validation/ZakhoPrayerUITests.xcresult \
+              --output-path build/simulator-validation/ui-test-attachments
+          fi
+
       - name: Upload iPhone simulator screen capture
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ZakhoPrayer-Simulator-Screenshot
-          path: build/simulator-validation/iphone-13-pro-max.png
+          path: build/simulator-validation
           if-no-files-found: error
           retention-days: 7
 
@@ -174,6 +203,8 @@ jobs:
               app = plistlib.loads(package.read(app_plist_path))
               widget = plistlib.loads(package.read(widget_plist_path))
               assert app.get("CFBundleIdentifier") == app_id, "Unexpected app bundle identifier"
+              assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
+              assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
               assert app.get("CFBundleVersion") == "1" and app.get("CFBundleShortVersionString") == "1.0", "App version metadata is invalid"
               assert widget.get("CFBundleVersion") == "1" and widget.get("CFBundleShortVersionString") == "1.0", "Widget version metadata is invalid"

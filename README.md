@@ -5,11 +5,12 @@ A native SwiftUI prayer-times app for Zakho, Iraq. The full-height iPhone screen
 ## What changed
 
 - A professional bridge-and-crescent brand mark and matching iPhone app icon replace the missing branding.
-- The interface uses the measured iPhone viewport, keeps the photographic background edge-to-edge, and scrolls the prayer content inside the available screen height instead of leaving black bands around a fixed-height view.
-- Photographic dawn, daytime, sunset, rainy, and moonlit Bridge scenes replace the cartoon-like vector drawing. The base scene follows the upcoming prayer (Fajr: dawn, Dhuhr/Asr: day, Maghrib: sunset, Isha: night); current Zakho rain or storms select the rainy scene, and snow/fog add weather effects. Settings also offer next-prayer-only and weather-priority behavior.
+- An explicit launch storyboard declares a modern full-size iPhone app instead of legacy letterboxed compatibility mode. The photographic background fills the viewport without stretching, while the scrollable content respects the safe areas. A colored gradient remains visible if a scene asset cannot load.
+- Photographic dawn, daytime, rainy, and moonlit Bridge scenes replace the cartoon-like vector drawing. The base scene follows the upcoming prayer (Fajr: dawn, Dhuhr/Asr: day, Maghrib: a warm sunset treatment of the golden-hour asset, Isha: night); current Zakho rain or storms select the rainy scene, clouds soften the light, and snow/fog add weather effects. Settings also offer next-prayer-only and weather-priority behavior.
 - Settings now control the AlAdhan calculation method, Shafi'i/Hanafi Asr convention, 12/24-hour clock, scene behavior, and per-prayer adjustments from -30 to +30 minutes.
 - A real WidgetKit extension provides prayer and dedicated weather widgets in small, medium, and large Home Screen sizes, plus inline, circular, and rectangular Lock Screen families. Weather widgets show live Zakho temperature, condition, location, and hourly forecasts. They read a versioned Codable snapshot shared by the app through `group.com.waleedzaxoy.zakhoprayer`, fetch again when the cache is stale, and keep the last successful data offline. Successful timelines request a refresh after about 30 minutes; failures retry after about 10 minutes. iOS controls the actual refresh budget and may defer updates.
 - Prayer widgets share the app's calculation method, Asr school, 12/24-hour preference, and minute adjustments through the same App Group. Scenic prayer backgrounds follow the upcoming prayer and use a rainy scene for rain, storms, or fog.
+- Raw daily prayer schedules are also shared through the App Group, keyed by Baghdad date, calculation method and Asr school. Matching data remain available offline; schedules from another day or method are never substituted. Clock-format changes are shared immediately without a network request. Prayer timelines include minute-by-minute entries and prayer boundaries within the next refresh window.
 - Prayer calculations remain tied to Zakho coordinates and Asia/Baghdad time. The app does not request GPS access or create an account.
 
 ## Prayer-time defaults
@@ -47,6 +48,8 @@ xcodebuild -project ZakhoPrayer.xcodeproj \
 ## Download an iPhone IPA
 
 The private GitHub Actions `iOS Build` workflow builds an unsigned device IPA and uploads it as the `ZakhoPrayer-iPhone-IPA` artifact. A simulator build is separate and cannot be installed on an iPhone. The unsigned IPA is intended for Waleed's own annual-certificate signing/installation workflow; no signing files are stored in this repository.
+
+CI creates or uses only an **iPhone 13 Pro Max** simulator for runtime testing. It captures the actual app, rejects solid-black compatibility bands at native 1284 × 2778 resolution, checks the 428 × 926-point viewport, and toggles the live UI between 12- and 24-hour formats, checking the next prayer and every prayer row. Screenshots and XCTest results are saved as private workflow artifacts. Device packaging checks require the launch storyboard, app/widget bundles and assets, correct bundle identifiers, valid ZIP contents, and ARM64 iOS-device binaries. Passing a simulator test does not prove behavior on a physically installed and re-signed iPhone.
 
 The repository's image and research credits are in [CREDITS.md](CREDITS.md).
 

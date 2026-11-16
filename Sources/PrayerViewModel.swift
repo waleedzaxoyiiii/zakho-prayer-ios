@@ -22,10 +22,32 @@ final class PrayerViewModel: ObservableObject {
     private let weatherService = WeatherService()
     private let baghdadTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
+    init() {
+        if let cachedWeather = SharedWidgetWeatherStore.load() {
+            weather = WeatherSnapshot(
+                locationName: cachedWeather.locationName,
+                temperatureCelsius: Int(cachedWeather.temperatureCelsius.rounded()),
+                apparentTemperatureCelsius: cachedWeather.apparentTemperatureCelsius,
+                humidityPercent: cachedWeather.humidityPercent,
+                windSpeedKmh: cachedWeather.windSpeedKmh,
+                weatherCode: cachedWeather.weatherCode,
+                condition: WeatherCondition(weatherCode: cachedWeather.weatherCode),
+                isDay: cachedWeather.isDay,
+                highCelsius: cachedWeather.highCelsius,
+                lowCelsius: cachedWeather.lowCelsius,
+                hourlyForecast: cachedWeather.hourlyForecast,
+                lastUpdated: cachedWeather.lastUpdated
+            )
+        }
+    }
+
     func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            isLoading = false
+        }
 
         isLoading = prayers.isEmpty
         errorMessage = nil
@@ -39,18 +61,13 @@ final class PrayerViewModel: ObservableObject {
         lastPrayerRefreshAttemptDate = today
         lastWeatherRefreshAttemptDate = today
 
-        SharedWidgetPrayerSettingsStore.save(SharedWidgetPrayerSettings(
-            calculationMethod: method,
-            asrSchool: school,
-            uses24HourClock: UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true,
-            offsetMinutes: [
-                "Fajr": UserDefaults.standard.integer(forKey: "prayer.offset.Fajr"),
-                "Dhuhr": UserDefaults.standard.integer(forKey: "prayer.offset.Dhuhr"),
-                "Asr": UserDefaults.standard.integer(forKey: "prayer.offset.Asr"),
-                "Maghrib": UserDefaults.standard.integer(forKey: "prayer.offset.Maghrib"),
-                "Isha": UserDefaults.standard.integer(forKey: "prayer.offset.Isha")
-            ]
-        ))
+        syncSettings()
+        let offsets = prayerOffsets()
+        let cachedToday = SharedPrayerSnapshotStore.load(for: today, method: method, school: school)
+        let cachedTomorrow = SharedPrayerSnapshotStore.load(for: tomorrow, method: method, school: school)
+        prayers = cachedToday.map { SharedPrayerSnapshotStore.prayers(from: $0, offsets: offsets).map { Prayer(name: $0.name, time: $0.rawTime) } } ?? []
+        tomorrowPrayers = cachedTomorrow.map { SharedPrayerSnapshotStore.prayers(from: $0, offsets: offsets).map { Prayer(name: $0.name, time: $0.rawTime) } } ?? []
+        updateCountdown()
 
         async let todayRequest = prayerService.fetchPrayers(for: today, method: method, school: school)
         async let tomorrowRequest = prayerService.fetchPrayers(for: tomorrow, method: method, school: school)
@@ -58,6 +75,8 @@ final class PrayerViewModel: ObservableObject {
         do {
             let (todayResult, tomorrowResult) = try await (todayRequest, tomorrowRequest)
             lastPrayerRefreshDay = calendar.startOfDay(for: today)
+            SharedPrayerSnapshotStore.save(todayResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: today, method: method, school: school)
+            SharedPrayerSnapshotStore.save(tomorrowResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: tomorrow, method: method, school: school)
             prayers = applyOffsets(to: todayResult)
             tomorrowPrayers = applyOffsets(to: tomorrowResult)
             updateCountdown()
@@ -76,7 +95,6 @@ final class PrayerViewModel: ObservableObject {
             // Prayer times remain useful even if the weather service is unavailable.
         }
 
-        isLoading = false
     }
 
     func tick() {
@@ -95,6 +113,16 @@ final class PrayerViewModel: ObservableObject {
         }
     }
 
+    func syncSettings() {
+        SharedWidgetPrayerSettingsStore.save(SharedWidgetPrayerSettings(
+            calculationMethod: UserDefaults.standard.object(forKey: "prayer.method") as? Int ?? 3,
+            asrSchool: UserDefaults.standard.object(forKey: "prayer.school") as? Int ?? 0,
+            uses24HourClock: UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true,
+            offsetMinutes: prayerOffsets()
+        ))
+        WidgetTimelineReloader.reloadAll()
+    }
+
     func displayTime(_ time: String, use24HourClock: Bool? = nil) -> String {
         guard let date = dateForTime(time) else { return time }
         let formatter = DateFormatter()
@@ -107,7 +135,7 @@ final class PrayerViewModel: ObservableObject {
 
     private func applyOffsets(to source: [Prayer]) -> [Prayer] {
         source.map { prayer in
-            let offset = UserDefaults.standard.integer(forKey: "prayer.offset.\(prayer.name)")
+            let offset = prayerOffsets()[prayer.name] ?? 0
             guard offset != 0 else { return prayer }
             let parts = prayer.time.split(separator: ":")
             guard parts.count == 2,
@@ -121,8 +149,21 @@ final class PrayerViewModel: ObservableObject {
         }
     }
 
+    private func prayerOffsets() -> [String: Int] {
+        ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].reduce(into: [:]) { result, name in
+            result[name] = UserDefaults.standard.integer(forKey: "prayer.offset.\(name)")
+        }
+    }
+
     private func updateCountdown() {
         let now = Date()
+        guard !prayers.isEmpty else {
+            nextPrayerName = "Unavailable"
+            nextPrayerTime = "--:--"
+            countdown = "Prayer times unavailable"
+            prayerProgress = 0
+            return
+        }
         let todayCandidates = prayers.compactMap { prayer -> (Prayer, Date)? in
             guard let date = prayerDate(for: prayer, daysFromToday: 0) else { return nil }
             return (prayer, date)

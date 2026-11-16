@@ -9,38 +9,33 @@ struct ContentView: View {
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        header
-                        nextPrayerCard
-                        weatherCard
-                        prayerTimesCard
-                        footer
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, geometry.safeAreaInsets.top + 8)
-                    .padding(.bottom, geometry.safeAreaInsets.bottom + 16)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
+        ZStack {
+            Color(red: 0.035, green: 0.06, blue: 0.10)
+                .ignoresSafeArea()
+
+            BridgeScene()
+                .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    nextPrayerCard
+                    weatherCard
+                    prayerTimesCard
+                    footer
                 }
-                .refreshable {
-                    await viewModel.refresh()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .refreshable {
+                await viewModel.refresh()
+            }
+            .accessibilityIdentifier("prayer-home-screen")
         }
-        .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZStack {
-                Color.black
-                BridgeScene()
-            }
-            .ignoresSafeArea()
-        }
         .task {
             await viewModel.refresh()
         }
@@ -121,6 +116,7 @@ struct ContentView: View {
                 Text(viewModel.nextPrayerTime)
                     .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
+                    .accessibilityIdentifier("next-prayer-time")
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(.white.opacity(0.13), in: Capsule())

@@ -30,6 +30,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements
         INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: ZakhoPrayerAppIcon
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
@@ -71,9 +73,33 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
+  ZakhoPrayerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: ZakhoPrayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: ZakhoPrayer
+
 schemes:
   ZakhoPrayer:
     build:
       targets:
         ZakhoPrayer: all
         ZakhoPrayerWidgetExtension: all
+  ZakhoPrayerUITests:
+    build:
+      targets:
+        ZakhoPrayer: all
+        ZakhoPrayerUITests: [test]
+    test:
+      targets:
+        - ZakhoPrayerUITests
