@@ -3,6 +3,7 @@ import Combine
 import Foundation
 
 struct DailyDuasPage: View {
+    @Environment(\.appAccent) private var accent
     @StateObject private var catalog = DailyDuaCatalog()
     @State private var selectedCategory: DailyDuaCategory = .all
 
@@ -79,7 +80,7 @@ struct DailyDuasPage: View {
                             .foregroundStyle(selectedCategory == category ? .black : .white.opacity(0.78))
                             .padding(.horizontal, 13)
                             .padding(.vertical, 9)
-                            .background(selectedCategory == category ? Color(red: 1, green: 0.83, blue: 0.56) : .white.opacity(0.08), in: Capsule())
+                            .background(selectedCategory == category ? accent : .white.opacity(0.08), in: Capsule())
                             .overlay(Capsule().strokeBorder(.white.opacity(selectedCategory == category ? 0 : 0.14), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
@@ -114,7 +115,7 @@ struct DailyDuasPage: View {
         VStack(spacing: 9) {
             Image(systemName: "bookmark")
                 .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(Color(red: 1, green: 0.83, blue: 0.56))
+                .foregroundStyle(accent)
             Text("No saved duas yet")
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
@@ -139,6 +140,7 @@ struct DailyDuasPage: View {
 }
 
 private struct DailyDuaCard: View {
+    @Environment(\.appAccent) private var accent
     let dua: DailyDua
     let isSaved: Bool
     let onSave: () -> Void
@@ -154,7 +156,7 @@ private struct DailyDuaCard: View {
                 Button(action: onSave) {
                     Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isSaved ? Color(red: 1, green: 0.83, blue: 0.56) : .white.opacity(0.74))
+                        .foregroundStyle(isSaved ? accent : .white.opacity(0.74))
                         .frame(width: 34, height: 34)
                         .background(.white.opacity(0.08), in: Circle())
                 }
@@ -192,7 +194,7 @@ private struct DailyDuaCard: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "text.book.closed")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(red: 1, green: 0.83, blue: 0.56))
+                    .foregroundStyle(accent)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dua.source)
@@ -201,7 +203,7 @@ private struct DailyDuaCard: View {
                     if let url = dua.sourceURL {
                         Link(dua.reference, destination: url)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color(red: 1, green: 0.83, blue: 0.56))
+                            .foregroundStyle(accent)
                             .underline()
                     } else {
                         Text(dua.reference)

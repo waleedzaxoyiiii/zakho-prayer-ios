@@ -2,32 +2,6 @@ import SwiftUI
 import Combine
 import WidgetKit
 
-enum AppAccentColor: String, CaseIterable, Identifiable {
-    case gold, blue, green, purple, rose
-    var id: String { rawValue }
-
-    var color: Color {
-        switch self {
-        case .gold: return Color(red: 1.0, green: 0.83, blue: 0.56)
-        case .blue: return Color(red: 0.40, green: 0.69, blue: 0.98)
-        case .green: return Color(red: 0.35, green: 0.82, blue: 0.61)
-        case .purple: return Color(red: 0.72, green: 0.58, blue: 0.98)
-        case .rose: return Color(red: 0.98, green: 0.44, blue: 0.60)
-        }
-    }
-
-    func title(language: String) -> String {
-        let english = ["Gold", "Blue", "Green", "Purple", "Rose"]
-        let arabic = ["ذهبي", "أزرق", "أخضر", "بنفسجي", "وردي"]
-        let index = Self.allCases.firstIndex(of: self) ?? 0
-        return language == "ar" ? arabic[index] : english[index]
-    }
-
-    static func color(named name: String) -> Color {
-        AppAccentColor(rawValue: name)?.color ?? AppAccentColor.gold.color
-    }
-}
-
 enum AppFontStyle: String, CaseIterable, Identifiable {
     case rounded, system, serif, monospaced
     var id: String { rawValue }
@@ -64,6 +38,8 @@ struct ContentView: View {
     @AppStorage("app.fontStyle") private var appFontStyleName = AppFontStyle.rounded.rawValue
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
 
+    private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
+
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     private let zakhoTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
@@ -88,11 +64,14 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.locale, Locale(identifier: appLanguage))
         .environment(\.layoutDirection, appLanguage == "ar" ? .rightToLeft : .leftToRight)
-        .tint(AppAccentColor.color(named: appAccentColorName))
+        .tint(accent)
+        .environment(\.appAccent, accent)
         .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .statusBarHidden(isImmersive)
         .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
         .task {
+            AppAccentColor.syncWidgets(named: appAccentColorName)
+            WidgetCenter.shared.reloadAllTimelines()
             await viewModel.refresh()
             await notificationManager.refreshScheduleIfEnabled()
         }
@@ -105,6 +84,10 @@ struct ContentView: View {
                 await notificationManager.refreshScheduleIfEnabled()
             }
         }
+        .onChange(of: appAccentColorName) { value in
+            AppAccentColor.syncWidgets(named: value)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         .onChange(of: uses24HourClock) { value in
             viewModel.setClockFormat(value)
         }
@@ -116,6 +99,8 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingWeatherDetails) {
             WeatherSourceDetails(weather: viewModel.weather)
+                .tint(accent)
+                .environment(\.appAccent, accent)
         }
         .animation(.easeInOut(duration: 0.22), value: isImmersive)
         .animation(.easeInOut(duration: 0.20), value: selectedTab)
@@ -153,7 +138,7 @@ struct ContentView: View {
                         .accessibilityIdentifier("tab-tasbeeh")
                 }
             }
-            .tint(AppAccentColor.color(named: appAccentColorName))
+            .tint(accent)
             .background(.clear)
         } else {
             VStack(spacing: 0) {
@@ -294,8 +279,12 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(Color(red: 0.98, green: 0.76, blue: 0.43))
+                    .fill(accent)
                     .frame(width: 7, height: 7)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel("Interface accent color")
+                    .accessibilityValue(appAccentColorName)
+                    .accessibilityIdentifier("active-accent-color")
                 Text("NEXT PRAYER")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .tracking(2)
@@ -329,7 +318,7 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.62))
                     Text(AppLanguage.countdown(viewModel.countdown))
                         .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                        .foregroundStyle(accent)
                         .minimumScaleFactor(0.8)
                         .lineLimit(1)
                 }
@@ -339,7 +328,7 @@ struct ContentView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.15))
                     Capsule()
-                        .fill(LinearGradient(colors: [Color(red: 0.94, green: 0.65, blue: 0.37), Color(red: 1.0, green: 0.86, blue: 0.61)], startPoint: .leading, endPoint: .trailing))
+                        .fill(LinearGradient(colors: [accent.opacity(0.65), accent], startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(5, geometry.size.width * viewModel.prayerProgress))
                 }
             }
@@ -356,7 +345,7 @@ struct ContentView: View {
             Image(systemName: viewModel.weather?.condition.symbol ?? "cloud.sun.fill")
                 .symbolRenderingMode(.hierarchical)
                 .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.61))
+                .foregroundStyle(accent)
                 .frame(width: 40, height: 40)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .accessibilityHidden(true)
@@ -373,7 +362,7 @@ struct ContentView: View {
                         .accessibilityIdentifier("weather-current-condition")
                     Text("Local Weather Estimate · Open-Meteo")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.61))
+                        .foregroundStyle(accent)
                         .accessibilityIdentifier("weather-data-source")
                     Text(weatherTimeStatus(weather))
                         .font(.system(size: 8, weight: .medium, design: .rounded))
@@ -407,7 +396,7 @@ struct ContentView: View {
                     }
                 }
             } else if viewModel.isLoading || viewModel.isRefreshingWeather {
-                ProgressView().tint(.white)
+                ProgressView().tint(accent)
             }
 
             Button {
@@ -474,7 +463,7 @@ struct ContentView: View {
 
             if viewModel.prayers.isEmpty && viewModel.isLoading {
                 HStack(spacing: 9) {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(accent)
                     Text("Loading prayer times…")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.78))
@@ -487,7 +476,7 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.78))
                     Button("Try again") { Task { await viewModel.refresh() } }
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .tint(Color(red: 1.0, green: 0.82, blue: 0.59))
+                        .tint(accent)
                 }
                 .padding(.vertical, 8)
             } else {

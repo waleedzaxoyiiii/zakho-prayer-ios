@@ -3,6 +3,7 @@ import CoreLocation
 import Combine
 
 private struct LegacyMainTabBar: View {
+    @Environment(\.appAccent) private var accent
     @Binding var selection: MainTab
 
     var body: some View {
@@ -17,7 +18,7 @@ private struct LegacyMainTabBar: View {
                         Text(tab.title)
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                     }
-                    .foregroundStyle(selection == tab ? Color(red: 1.0, green: 0.83, blue: 0.56) : .white.opacity(0.68))
+                    .foregroundStyle(selection == tab ? accent : .white.opacity(0.68))
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .contentShape(Rectangle())
@@ -111,6 +112,7 @@ private struct FeaturePageHeader: View {
 }
 
 private struct DuasPage: View {
+    @Environment(\.appAccent) private var accent
     private let duas: [DuaItem] = [
         DuaItem(title: "For goodness in this life and the next", transliteration: "Rabbana atina fid-dunya hasanatan wa fil-akhirati hasanatan.", meaning: "Our Lord, grant us good in this world and good in the Hereafter.", reference: "Quran 2:201"),
         DuaItem(title: "For knowledge", transliteration: "Rabbi zidni ilma.", meaning: "My Lord, increase me in knowledge.", reference: "Quran 20:114"),
@@ -132,7 +134,7 @@ private struct DuasPage: View {
                             Text(dua.reference.uppercased())
                                 .font(.system(size: 8, weight: .bold, design: .rounded))
                                 .tracking(0.7)
-                                .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.58))
+                                .foregroundStyle(accent)
                         }
                         Text(dua.transliteration)
                             .font(.system(size: 15, weight: .medium, design: .rounded))
@@ -167,6 +169,7 @@ private struct DuaItem: Identifiable {
 }
 
 private struct QiblaPage: View {
+    @Environment(\.appAccent) private var accent
     @StateObject private var compass = QiblaCompassManager()
     private let zakhoBearing = 189.75
 
@@ -215,8 +218,8 @@ private struct QiblaPage: View {
 
                         Image(systemName: "location.north.fill")
                             .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.52))
-                            .shadow(color: .orange.opacity(0.35), radius: 12)
+                            .foregroundStyle(accent)
+                            .shadow(color: accent.opacity(0.35), radius: 12)
                             .offset(y: -61)
                             .rotationEffect(.degrees(relativeBearing))
                             .animation(.easeInOut(duration: 0.25), value: relativeBearing)
@@ -247,7 +250,7 @@ private struct QiblaPage: View {
                             .foregroundStyle(Color(red: 0.10, green: 0.11, blue: 0.13))
                             .padding(.horizontal, 19)
                             .padding(.vertical, 12)
-                            .background(Color(red: 1.0, green: 0.82, blue: 0.55), in: Capsule())
+                            .background(accent, in: Capsule())
                     }
                     .disabled(compass.isRunning)
                     .accessibilityIdentifier("enable-live-qibla-compass")
@@ -350,6 +353,7 @@ private final class QiblaCompassManager: NSObject, ObservableObject, CLLocationM
 }
 
 private struct TasbeehPage: View {
+    @Environment(\.appAccent) private var accent
     @AppStorage("tasbeeh.count") private var count = 0
     @AppStorage("tasbeeh.target") private var target = 33
 
@@ -374,7 +378,7 @@ private struct TasbeehPage: View {
                         Circle().stroke(.white.opacity(0.12), lineWidth: 9)
                         Circle()
                             .trim(from: 0, to: progress)
-                            .stroke(Color(red: 1.0, green: 0.81, blue: 0.52), style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                            .stroke(accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: 3) {
                             Text("\(count)")
@@ -399,7 +403,7 @@ private struct TasbeehPage: View {
                             .foregroundStyle(Color(red: 0.10, green: 0.11, blue: 0.13))
                             .frame(maxWidth: .infinity)
                             .frame(height: 55)
-                            .background(Color(red: 1.0, green: 0.82, blue: 0.55), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                            .background(accent, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     }
                     .accessibilityLabel("Increase tasbeeh count")
                     .accessibilityIdentifier("increase-tasbeeh-count")
@@ -435,7 +439,7 @@ private struct TasbeehPage: View {
                 .foregroundStyle(target == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .white.opacity(0.82))
                 .padding(.horizontal, 15)
                 .padding(.vertical, 9)
-                .background(target == value ? Color(red: 1.0, green: 0.82, blue: 0.55) : .white.opacity(0.08), in: Capsule())
+                .background(target == value ? accent : .white.opacity(0.08), in: Capsule())
         }
         .buttonStyle(.plain)
     }

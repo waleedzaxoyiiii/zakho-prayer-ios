@@ -28,6 +28,8 @@ struct SettingsView: View {
 
     @State private var isApplying = false
 
+    private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -73,6 +75,7 @@ struct SettingsView: View {
                                 Circle().fill(option.color).frame(width: 12, height: 12)
                             }
                             .tag(option.rawValue)
+                            .accessibilityIdentifier("accent-option-\(option.rawValue)")
                         }
                     }
                     .pickerStyle(.menu)
@@ -105,7 +108,7 @@ struct SettingsView: View {
                             ishaOffset = 0
                         }
                         .font(.footnote.weight(.semibold))
-                        .tint(.orange)
+                        .tint(accent)
                         .padding(.top, 4)
                     }
                 } header: {
@@ -142,7 +145,7 @@ struct SettingsView: View {
                         HStack {
                             Spacer()
                             if isApplying {
-                                ProgressView().tint(.white)
+                                ProgressView().tint(accent)
                             } else {
                                 Text("Apply settings and refresh")
                                     .fontWeight(.semibold)
@@ -151,7 +154,7 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(isApplying)
-                    .listRowBackground(Color(red: 0.55, green: 0.36, blue: 0.23))
+                    .listRowBackground(accent.opacity(0.25))
                 }
             }
             .scrollContentBackground(.hidden)
@@ -166,14 +169,20 @@ struct SettingsView: View {
                 }
             }
         }
-        .tint(AppAccentColor.color(named: appAccentColorName))
+        .tint(accent)
+        .environment(\.appAccent, accent)
         .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
         .task {
+            AppAccentColor.syncWidgets(named: appAccentColorName)
             UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(appLanguage, forKey: AppLanguage.preferenceKey)
             await notificationManager.refreshAuthorizationStatus()
             await notificationManager.refreshScheduleIfEnabled()
+        }
+        .onChange(of: appAccentColorName) { value in
+            AppAccentColor.syncWidgets(named: value)
+            WidgetCenter.shared.reloadAllTimelines()
         }
         .onChange(of: appLanguage) { language in
             UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(language, forKey: AppLanguage.preferenceKey)
@@ -246,7 +255,7 @@ struct SettingsView: View {
             if remindersEnabled {
                 HStack(spacing: 8) {
                     Image(systemName: "calendar.badge.clock")
-                        .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.59))
+                        .foregroundStyle(accent)
                     Text("\(notificationManager.scheduledCount) upcoming reminders queued")
                         .font(.footnote.weight(.medium))
                         .accessibilityIdentifier("scheduled-reminder-count")
@@ -280,7 +289,7 @@ struct SettingsView: View {
     private var statusColor: Color {
         if notificationManager.permissionIsDenied { return .orange }
         if notificationManager.authorizationStatus == .authorized { return Color(red: 0.55, green: 0.84, blue: 0.64) }
-        return Color(red: 1.0, green: 0.82, blue: 0.59)
+        return accent
     }
 
     private func applyReminderPreset(_ mode: PrayerReminderMode) {

@@ -203,6 +203,7 @@ final class TasbeehCounterStore: ObservableObject {
 }
 
 struct PersistentTasbeehPage: View {
+    @Environment(\.appAccent) private var accent
     @StateObject private var store: TasbeehCounterStore
 
     init(defaults: UserDefaults = .standard) {
@@ -248,7 +249,7 @@ struct PersistentTasbeehPage: View {
                                 if progress.count > 0 {
                                     Text("\(progress.count) / \(progress.target)")
                                         .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                                        .foregroundStyle(gold)
+                                        .foregroundStyle(accent)
                                     Text("\(Int((progress.fraction * 100).rounded()))%")
                                         .font(.system(size: 10, weight: .medium, design: .rounded))
                                         .foregroundStyle(.white.opacity(0.58))
@@ -309,7 +310,7 @@ struct PersistentTasbeehPage: View {
                         Circle().stroke(.white.opacity(0.12), lineWidth: 10)
                         Circle()
                             .trim(from: 0, to: progress.fraction)
-                            .stroke(gold, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                            .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: 3) {
                             Text("\(progress.count)")
@@ -340,7 +341,7 @@ struct PersistentTasbeehPage: View {
                             .foregroundStyle(Color(red: 0.10, green: 0.11, blue: 0.13))
                             .frame(maxWidth: .infinity)
                             .frame(height: 58)
-                            .background(gold, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                            .background(accent, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     }
                     .accessibilityLabel("Increase tasbeeh count")
                     .accessibilityIdentifier("increase-tasbeeh-count")
@@ -390,7 +391,7 @@ struct PersistentTasbeehPage: View {
                 .foregroundStyle(current == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .white.opacity(0.82))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(current == value ? gold : .white.opacity(0.08), in: Capsule())
+                .background(current == value ? accent : .white.opacity(0.08), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Set target to \(value)")
@@ -411,14 +412,13 @@ struct PersistentTasbeehPage: View {
         .padding(.bottom, 3)
     }
 
-    private var gold: Color { Color(red: 1.0, green: 0.82, blue: 0.55) }
-
     private func rowIdentifier(for item: TasbeehItem) -> String {
         "tasbeeh-select-\(item.id)"
     }
 }
 
 private struct CustomTargetEntry: View {
+    @Environment(\.appAccent) private var accent
     @EnvironmentObject private var store: TasbeehCounterStore
     @State private var text = ""
 
@@ -444,7 +444,7 @@ private struct CustomTargetEntry: View {
             .foregroundStyle(Color(red: 0.10, green: 0.11, blue: 0.13))
             .padding(.horizontal, 14)
             .frame(height: 40)
-            .background(Color(red: 1.0, green: 0.82, blue: 0.55), in: Capsule())
+            .background(accent, in: Capsule())
             .accessibilityLabel("Apply custom target")
             .accessibilityIdentifier("tasbeeh-apply-custom-target")
         }

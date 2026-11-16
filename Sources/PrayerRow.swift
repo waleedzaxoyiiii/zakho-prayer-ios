@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PrayerRow: View {
+    @Environment(\.appAccent) private var accent
     let prayer: Prayer
     let displayTime: String
     let isNext: Bool
@@ -19,7 +20,7 @@ struct PrayerRow: View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(isNext ? Color(red: 1.0, green: 0.80, blue: 0.51) : .white.opacity(0.64))
+                .foregroundStyle(isNext ? accent : .white.opacity(0.64))
                 .frame(width: 21)
 
             Text(AppLanguage.prayerName(prayer.name))
@@ -30,7 +31,7 @@ struct PrayerRow: View {
                 Text("NEXT")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.8)
-                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .foregroundStyle(accent)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.10), in: Capsule())
