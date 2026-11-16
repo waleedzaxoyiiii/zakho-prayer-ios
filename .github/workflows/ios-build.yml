@@ -59,6 +59,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Verify app and widget assets
+        run: |
+          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
+          test -s "$APP_PATH/Assets.car"
+          test -s "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Assets.car"
+
       - name: Package unsigned iPhone IPA
         run: |
           set -euo pipefail
@@ -68,6 +74,8 @@ jobs:
           cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-unsigned.ipa
           unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/'
+          unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/Assets.car$'
+          unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Assets.car$'
           ls -lh build/ZakhoPrayer-unsigned.ipa
 
       - name: Upload unsigned iPhone IPA

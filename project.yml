@@ -14,7 +14,6 @@ targets:
       - path: Sources
         excludes:
           - WidgetExtension/**
-    resources:
       - path: Assets.xcassets
     dependencies:
       - target: ZakhoPrayerWidgetExtension
@@ -38,7 +37,6 @@ targets:
     platform: iOS
     sources:
       - path: Sources/WidgetExtension
-    resources:
       - path: Assets.xcassets
     settings:
       base:
