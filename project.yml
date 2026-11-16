@@ -62,7 +62,6 @@ targets:
       properties:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ZakhoPrayerWidgetBundle"
 
 schemes:
   ZakhoPrayer:

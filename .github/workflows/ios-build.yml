@@ -131,6 +131,8 @@ jobs:
               assert widget.get("CFBundleVersion") == "1" and widget.get("CFBundleShortVersionString") == "1.0", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
+              assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
+              assert "NSExtensionMainStoryboard" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionMainStoryboard"
               assert "iPhoneOS" in app.get("CFBundleSupportedPlatforms", []), "App is not built for iPhoneOS"
 
               for path in binaries:
