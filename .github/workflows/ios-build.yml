@@ -52,6 +52,9 @@ jobs:
           print("App Group, shared source membership, and Home/Lock Screen families are configured.")
           PY
 
+      - name: Verify live Open-Meteo Zakho data and units
+        run: python3 Scripts/verify_weather_api.py
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \

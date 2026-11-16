@@ -97,7 +97,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let displayedToday = displayedPrayers.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock)) }
 
         guard let next else {
-            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(nextPrayer: "", weather: weather, date: date))
+            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
         }
         let minutesRemaining = max(0, Int(next.1.timeIntervalSince(date) / 60))
         let hours = minutesRemaining / 60
@@ -107,13 +107,25 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let previousDate = previous?.1 ?? date
         let totalInterval = next.1.timeIntervalSince(previousDate)
         let progress = totalInterval > 0 ? min(1, max(0, date.timeIntervalSince(previousDate) / totalInterval)) : 0
-        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(nextPrayer: next.0.name, weather: weather, date: date))
+        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
     }
 
     private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
         if let snapshot = SharedPrayerSnapshotStore.load(for: date, method: settings.calculationMethod, school: settings.asrSchool) {
             return SharedPrayerSnapshotStore.prayers(from: snapshot, offsets: settings.offsetMinutes).map { WidgetPrayerTime(name: $0.name, time: $0.rawTime) }
         }
+        Task { await fetchAndCachePrayers(for: date, settings: settings) }
+        return []
+    }
+
+    private func fetchAndCachePrayers(for date: Date, settings: SharedWidgetPrayerSettings) async {
+        guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier) else { return }
+        let dayKey = SharedPrayerSnapshotStore.dayKey(for: date)
+        let attemptKey = "widget.prayer.fetch.lastAttempt.\(dayKey).m\(settings.calculationMethod).s\(settings.asrSchool)"
+        if let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
+           Date().timeIntervalSince(lastAttempt) < 5 * 60 { return }
+        defaults.set(Date(), forKey: attemptKey)
+
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let formatter = DateFormatter()
@@ -126,38 +138,48 @@ private struct PrayerWidgetProvider: TimelineProvider {
         components.host = "api.aladhan.com"
         components.path = "/v1/timings/\(formatter.string(from: date))"
         components.queryItems = [URLQueryItem(name: "latitude", value: "37.1445"), URLQueryItem(name: "longitude", value: "42.6856"), URLQueryItem(name: "method", value: String(settings.calculationMethod)), URLQueryItem(name: "school", value: String(settings.asrSchool))]
-        guard let url = components.url else { return [] }
+        guard let url = components.url else { return }
         do {
             var request = URLRequest(url: url)
             request.timeoutInterval = 12
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return [] }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return }
             let decoded = try JSONDecoder().decode(AlAdhanWidgetResponse.self, from: data)
             let raw = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].compactMap { name -> SharedPrayerSnapshot.SharedPrayer? in
                 guard let value = decoded.data.timings[name] else { return nil }
                 return .init(name: name, rawTime: String(value.prefix(5)))
             }
-            SharedPrayerSnapshotStore.save(raw, for: date, method: settings.calculationMethod, school: settings.asrSchool)
-            return SharedPrayerSnapshotStore.prayers(from: .init(dayKey: SharedPrayerSnapshotStore.dayKey(for: date), calculationMethod: settings.calculationMethod, asrSchool: settings.asrSchool, prayers: raw), offsets: settings.offsetMinutes).map { WidgetPrayerTime(name: $0.name, time: $0.rawTime) }
+            if SharedPrayerSnapshotStore.save(raw, for: date, method: settings.calculationMethod, school: settings.asrSchool) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         } catch {
-            return []
+            return
         }
     }
 
     private func loadOrFetchWeather() async -> SharedWidgetWeather? {
         if let fresh = SharedWidgetWeatherStore.cachedWeather(maxAge: 20 * 60) { return fresh }
-        do {
-            let shared = try await WeatherService().fetchCurrentWeather().sharedWidgetData
-            SharedWidgetWeatherStore.save(shared)
-            return shared
-        } catch { return SharedWidgetWeatherStore.load() }
+        scheduleWeatherRefreshIfAllowed()
+        return SharedWidgetWeatherStore.load()
     }
 
-    private func addingMinutes(_ minutesToAdd: Int, to time: String) -> String? {
-        let parts = time.split(separator: ":")
-        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
-        let adjusted = (hour * 60 + minute + minutesToAdd + 1440) % 1440
-        return String(format: "%02d:%02d", adjusted / 60, adjusted % 60)
+    private func scheduleWeatherRefreshIfAllowed() {
+        guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier) else { return }
+        let attemptKey = "widget.weather.fetch.lastAttempt"
+        if let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
+           Date().timeIntervalSince(lastAttempt) < 5 * 60 { return }
+        defaults.set(Date(), forKey: attemptKey)
+
+        Task {
+            do {
+                let refreshed = try await WeatherService().fetchCurrentWeather()
+                if SharedWidgetWeatherStore.save(refreshed.sharedWidgetData) {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+            } catch {
+                return
+            }
+        }
     }
 
     private func displayPrayerTime(_ time: String, use24HourClock: Bool) -> String {
@@ -181,19 +203,18 @@ private struct PrayerWidgetProvider: TimelineProvider {
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: day))
     }
 
-    private func sceneBackground(nextPrayer: String, weather: SharedWidgetWeather?, date: Date) -> String {
-        if let code = weather?.weatherCode, (45...48).contains(code) || (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) { return "BridgeRain" }
-        switch nextPrayer {
-        case "Fajr", "Maghrib": return "BridgeDawn"
-        case "Dhuhr", "Asr": return "BridgeDay"
-        case "Isha": return "BridgeNight"
-        default:
-            if weather?.isDay == false { return "BridgeNight" }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = timeZone
-            let hour = calendar.component(.hour, from: date)
-            return (5..<8).contains(hour) || (16..<20).contains(hour) ? "BridgeDawn" : "BridgeDay"
+    private func sceneBackground(weather: SharedWidgetWeather?, date: Date) -> String {
+        if let code = weather?.weatherCode,
+           (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) {
+            return "BridgeRain"
         }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let hour = calendar.component(.hour, from: date)
+        let isDay = weather?.isDay ?? (6..<18).contains(hour)
+        if !isDay { return "BridgeNight" }
+        let hasSunlight = weather.map { WeatherCondition(weatherCode: $0.weatherCode) == .clear || WeatherCondition(weatherCode: $0.weatherCode) == .partlyCloudy } ?? false
+        return hasSunlight && ((5..<8).contains(hour) || (16..<19).contains(hour)) ? "BridgeDawn" : "BridgeDay"
     }
 }
 
@@ -207,9 +228,21 @@ private struct PrayerWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            widgetContent.containerBackground(for: .widget) {
+                Color(red: 0.035, green: 0.06, blue: 0.10)
+            }
+        } else {
+            widgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
+        }
+    }
+
+    @ViewBuilder
+    private var widgetContent: some View {
         switch family {
         case .accessoryInline:
-            Text("\(Image(systemName: "moon.stars.fill"))  \(entry.nextName) in \(entry.countdown)")
+            Text("\(Image(systemName: "moon.stars.fill"))  Next prayer · \(entry.nextTime == "--:--" ? "Loading…" : entry.nextTime)")
+                .accessibilityLabel(entry.nextTime == "--:--" ? "Next prayer time loading" : "Next prayer at \(entry.nextTime)")
         case .accessoryCircular:
             Gauge(value: entry.progress, in: 0...1) {
                 Image(systemName: "moon.stars.fill")
@@ -427,11 +460,19 @@ private struct PrayerWidgetView: View {
     }
 
     private var backgroundImage: some View {
-        Image(entry.backgroundName)
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
+        ZStack {
+            Image(entry.backgroundName)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+            if entry.weather.map({ WeatherCondition(weatherCode: $0.weatherCode) == .fog }) == true {
+                LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.05), .white.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .blur(radius: 6)
+                    .blendMode(.screen)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -440,6 +481,17 @@ private struct ZakhoWeatherWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            widgetContent.containerBackground(for: .widget) {
+                Color(red: 0.035, green: 0.06, blue: 0.10)
+            }
+        } else {
+            widgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
+        }
+    }
+
+    @ViewBuilder
+    private var widgetContent: some View {
         switch family {
         case .accessoryCircular:
             circularLockScreen
@@ -478,6 +530,10 @@ private struct ZakhoWeatherWidgetView: View {
                     Text(WeatherCondition(weatherCode: weather.weatherCode).title)
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .lineLimit(1)
+                    Text("ESTIMATE · OPEN-METEO")
+                        .font(.system(size: 7, weight: .bold, design: .rounded))
+                        .tracking(0.55)
+                        .foregroundStyle(.white.opacity(0.76))
                     if let high = weather.highCelsius, let low = weather.lowCelsius {
                         Text("H: \(Int(high.rounded()))°   L: \(Int(low.rounded()))°")
                             .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
@@ -502,6 +558,10 @@ private struct ZakhoWeatherWidgetView: View {
                         Text(weather.locationName)
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.82))
+                        Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
+                            .font(.system(size: 7, weight: .bold, design: .rounded))
+                            .tracking(0.45)
+                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                         HStack(spacing: 7) {
                             Image(systemName: WeatherCondition(weatherCode: weather.weatherCode).symbol)
                                 .font(.system(size: 24, weight: .medium))
@@ -569,6 +629,10 @@ private struct ZakhoWeatherWidgetView: View {
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .tracking(1.3)
                                 .foregroundStyle(.white.opacity(0.76))
+                            Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
+                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                .tracking(0.55)
+                                .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                             Text("\(Int(weather.temperatureCelsius.rounded()))°")
                                 .font(.system(size: 43, weight: .semibold, design: .rounded))
                             Text(WeatherCondition(weatherCode: weather.weatherCode).title)
@@ -581,9 +645,10 @@ private struct ZakhoWeatherWidgetView: View {
                     }
 
                     HStack(spacing: 14) {
-                        metric("FEELS LIKE", value: "\(Int(weather.apparentTemperatureCelsius.rounded()))°")
+                        metric("FEELS LIKE", value: weather.apparentTemperatureCelsius.map { "\(Int($0.rounded()))°" } ?? "—")
                         metric("HUMIDITY", value: "\(weather.humidityPercent)%")
-                        metric("WIND", value: "\(Int(weather.windSpeedKmh.rounded())) km/h")
+                        let direction = weather.windDirectionDegrees.map { " \(windDirection($0))" } ?? ""
+                        metric("WIND", value: "\(Int(weather.windSpeedKmh.rounded())) km/h\(direction)")
                         if let high = weather.highCelsius, let low = weather.lowCelsius {
                             metric("HIGH / LOW", value: "\(Int(high.rounded()))° / \(Int(low.rounded()))°")
                         }
@@ -621,7 +686,7 @@ private struct ZakhoWeatherWidgetView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Text("Updated \(weather.lastUpdated, style: .relative) · Open-Meteo")
+                    Text(weatherFreshnessLabel(weather))
                         .font(.system(size: 8, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.62))
                 }
@@ -687,6 +752,11 @@ private struct ZakhoWeatherWidgetView: View {
                 .scaledToFill()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+            if entry.weather.map({ WeatherCondition(weatherCode: $0.weatherCode) == .fog }) == true {
+                LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.05), .white.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .blur(radius: 6)
+                    .blendMode(.screen)
+            }
             LinearGradient(colors: [.black.opacity(0.30), .black.opacity(0.72)], startPoint: .top, endPoint: .bottom)
         }
         .accessibilityHidden(true)
@@ -721,6 +791,28 @@ private struct ZakhoWeatherWidgetView: View {
                 .foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func windDirection(_ degrees: Double) -> String {
+        let directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let normalized = degrees.truncatingRemainder(dividingBy: 360)
+        let index = Int(((normalized + 22.5) / 45).rounded(.down)) % directions.count
+        return directions[index]
+    }
+
+    private func weatherFreshnessLabel(_ weather: SharedWidgetWeather) -> String {
+        let validAt = weather.modelValidAt ?? weather.lastUpdated
+        let isStale = Date().timeIntervalSince(validAt) > 45 * 60
+        let prefix = isStale ? "STALE · " : ""
+        return "\(prefix)Valid \(localTime(validAt)) · updated \(localTime(weather.lastUpdated)) Zakho local time"
+    }
+
+    private func localTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
     }
 }
 

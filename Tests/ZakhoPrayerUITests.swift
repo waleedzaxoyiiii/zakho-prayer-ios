@@ -14,7 +14,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertEqual(app.frame.width, 428, accuracy: 1, "Run only on iPhone 13 Pro Max.")
         XCTAssertEqual(app.frame.height, 926, accuracy: 1, "The app must use the full modern iPhone viewport.")
         XCTAssertEqual(home.frame.width, 428, accuracy: 1)
-        XCTAssertGreaterThan(home.frame.height, 800, "The scroll area must not use the legacy 320 × 480 viewport.")
+        XCTAssertGreaterThan(home.frame.height, 700, "The home screen remains a full-size scroll view above the four-tab bar.")
         capture("01-full-screen-startup")
 
         let nextTime = app.staticTexts["next-prayer-time"]
@@ -35,6 +35,51 @@ final class ZakhoPrayerUITests: XCTestCase {
         assertPrayerRows(use24Hour: true)
         home.swipeDown()
         capture("03-twenty-four-hour-home")
+    }
+
+    func testWeatherSourceImmersiveModeAndFeatureNavigation() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["weather-location"].label, "Zakho Kurdistan")
+
+        let weatherSource = app.staticTexts["weather-data-source"]
+        XCTAssertTrue(weatherSource.waitForExistence(timeout: 55), "Current weather should load from the verified Open-Meteo source.")
+        XCTAssertEqual(weatherSource.label, "Local Weather Estimate · Open-Meteo")
+        let updateTime = app.staticTexts["weather-update-time"]
+        XCTAssertTrue(updateTime.waitForExistence(timeout: 10))
+        XCTAssertTrue(updateTime.label.contains("Valid") || updateTime.label.contains("STALE"), "The weather-valid time must be visible: \(updateTime.label)")
+        XCTAssertTrue(app.staticTexts["weather-air-temperature"].exists)
+        capture("04-zakho-weather-source")
+
+        app.buttons["weather-details"].tap()
+        XCTAssertTrue(app.navigationBars["Weather data"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Local Weather Estimate · Open-Meteo"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+
+        for _ in 0..<3 where !app.buttons["open-immersive-scene"].isHittable {
+            home.swipeDown()
+        }
+        app.buttons["open-immersive-scene"].tap()
+        let returnButton = app.buttons["exit-immersive-scene"]
+        XCTAssertTrue(returnButton.waitForExistence(timeout: 5))
+        XCTAssertFalse(home.exists, "Prayer controls should hide during the immersive scene.")
+        capture("05-immersive-bridge-scene")
+        returnButton.tap()
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+
+        app.buttons["tab-duas"].tap()
+        XCTAssertTrue(app.staticTexts["Daily duas"].waitForExistence(timeout: 5))
+        app.buttons["tab-qibla"].tap()
+        XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
+        app.buttons["tab-tasbeeh"].tap()
+        XCTAssertTrue(app.staticTexts["Tasbeeh"].waitForExistence(timeout: 5))
+        let count = app.staticTexts["tasbeeh-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        let oldCount = Int(count.label) ?? 0
+        app.buttons["increase-tasbeeh-count"].tap()
+        XCTAssertEqual(Int(count.label), oldCount + 1)
+        app.buttons["tab-prayer"].tap()
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
     }
 
     private func setClock24Hour(_ enabled: Bool) {

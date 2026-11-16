@@ -1,63 +1,56 @@
 # Zakho Prayer
 
-A native SwiftUI prayer-times app for Zakho, Iraq. The full-height iPhone screen centers the next prayer and daily schedule over a photo-real Dalal Bridge scene that adapts to the upcoming prayer and current weather.
+A native SwiftUI prayer-time app for **Zakho Kurdistan**. Its full-height Dalal Bridge scene follows Zakho's current local time and current weather—not the next prayer—with a contextual English greeting, an optional full-screen immersive view, and navigation for Prayer, Duas, Qibla, and Tasbeeh. The main screen replaces the in-app logo with a contextual greeting and shows “by Waleed Zaxoyi” beneath the prayer times; data-source credits are in Settings and the repository.
 
-## What changed
+## Current app changes
 
-- A professional bridge-and-crescent brand mark and matching iPhone app icon replace the missing branding.
-- An explicit launch storyboard declares a modern full-size iPhone app instead of legacy letterboxed compatibility mode. The photographic background fills the viewport without stretching, while the scrollable content respects the safe areas. A colored gradient remains visible if a scene asset cannot load.
-- Photographic dawn, daytime, rainy, and moonlit Bridge scenes replace the cartoon-like vector drawing. The base scene follows the upcoming prayer (Fajr: dawn, Dhuhr/Asr: day, Maghrib: a warm sunset treatment of the golden-hour asset, Isha: night); current Zakho rain or storms select the rainy scene, clouds soften the light, and snow/fog add weather effects. Settings also offer next-prayer-only and weather-priority behavior.
-- Settings now control the AlAdhan calculation method, Shafi'i/Hanafi Asr convention, 12/24-hour clock, scene behavior, and per-prayer adjustments from -30 to +30 minutes.
-- A real WidgetKit extension provides prayer and dedicated weather widgets in small, medium, and large Home Screen sizes, plus inline, circular, and rectangular Lock Screen families. Weather widgets show live Zakho temperature, condition, location, and hourly forecasts. They read a versioned Codable snapshot shared by the app through `group.com.waleedzaxoy.zakhoprayer`, fetch again when the cache is stale, and keep the last successful data offline. Successful timelines request a refresh after about 30 minutes; failures retry after about 10 minutes. iOS controls the actual refresh budget and may defer updates.
-- Prayer widgets share the app's calculation method, Asr school, 12/24-hour preference, and minute adjustments through the same App Group. Scenic prayer backgrounds follow the upcoming prayer and use a rainy scene for rain, storms, or fog.
-- Raw daily prayer schedules are also shared through the App Group, keyed by Baghdad date, calculation method and Asr school. Matching data remain available offline; schedules from another day or method are never substituted. Clock-format changes are shared immediately without a network request. Prayer timelines include minute-by-minute entries and prayer boundaries within the next refresh window.
-- Prayer calculations remain tied to Zakho coordinates and Asia/Baghdad time. The app does not request GPS access or create an account.
+- A recognizable, photo-real Dalal Bridge background is enhanced with an original animated sun, softly drifting clouds, tiny distant birds in daylight and a small blinking-light aircraft at night. Rain/snow particles and occasional lightning appear only when current weather codes call for them. The scene respects iOS Reduce Motion and has an animation switch in Settings.
+- The Prayer screen shows **Zakho Kurdistan** and a time-sensitive English greeting. Baghdad Time is not shown on the main screen. Tap the expand control for an immersive background with a Return button.
+- Weather is labelled **Local Weather Estimate · Open-Meteo**. It shows air and feels-like temperatures separately, the model-valid time and last successful update in Zakho local time, plus optional humidity, wind, cloud cover and precipitation details. It retains the last success when offline and marks it stale after 45 minutes. The comparison sheet explains why Apple Weather may differ and never claims this estimate is a station reading.
+- A native WidgetKit extension provides small, medium and large Home Screen prayer/weather widgets and inline, circular and rectangular Lock Screen widgets. The Lock Screen **Accessory Inline** prayer widget says `Next prayer · [time]` and deliberately omits the countdown; circular and rectangular prayer accessories keep their existing layouts. Widgets read the same versioned App Group weather and prayer snapshots, use explicit WidgetKit backgrounds, fall back to the last successful weather value while offline, and reload timelines after fresh app data. iOS manages the actual refresh budget and may defer updates.
+- Prayer, Duas, Qibla and Tasbeeh are accessible from the bottom navigation. A live Qibla compass is optional and asks for While Using location only after the user enables it; it uses a short fix for true-north calibration, does not store or send location, and does not change the fixed Zakho weather/prayer location.
+- Settings retain AlAdhan calculation method, Shafi'i/Hanafi Asr convention, 12/24-hour clock and individual prayer offsets.
+
+## Weather in Zakho
+
+Open-Meteo receives the exact fixed weather point **37.14871° N, 42.68591° E** and `Asia/Baghdad` (UTC+3). Current air temperature, apparent/feels-like temperature, humidity, WMO weather code, day/night flag, wind speed/direction, precipitation and cloud cover are requested in explicit °C, km/h, degrees, percent and mm units; hourly and daily forecast values are also shared with widgets. While the app is active it refreshes every 15 minutes; after a failed request it keeps the previous successful reading rather than inventing a replacement. The exact requested city point and Open-Meteo's returned grid-cell center are reported separately in the details view.
+
+Open-Meteo supplies model-based data, not a thermometer observation. The request uses the provider's default model-selection behavior; its current response does not expose one named model identifier. A fresh timestamped public observation from registered nearby Zakho station WMO 40605 was not available in the source check. A distant airport report is not substituted as Zakho weather. Apple Weather can use different model grids, stations, elevations, valid times and update cycles; a 22° vs 16° difference by itself cannot establish which app is closer at a particular street. See [Weather source review](WEATHER-SOURCE-REVIEW.md) for the opened sources, exact API response and station comparison.
 
 ## Prayer-time defaults
 
-Prayer times are requested from the AlAdhan Prayer Times API using Zakho coordinates (37.1445, 42.6856), calculation method 3 (Muslim World League), and school 0 (Shafi'i Asr calculation). Settings let you select another supported method or school and apply individual minute offsets. These are configurable defaults and may not match every local timetable; check your local authority before relying on the displayed times.
-
-Current weather and hourly/daily forecast data come from Open-Meteo for the same fixed coordinates and `Asia/Baghdad` time zone. Settings do not change the location; the app remains purpose-built for Zakho. Open the app once after installation so the first shared snapshot is saved.
+Prayer timings come from the AlAdhan Prayer Times API for Zakho coordinates **37.1445, 42.6856**, method 3 (Muslim World League) and school 0 (Shafi'i Asr calculation). They are calculated/configurable values, **not an official Ministry-issued Zakho timetable**. Different calculation methods, local mosque adjustments and offsets can change the display; check a local mosque or authority before relying on reminders.
 
 ## Add widgets on iPhone
 
-- **Home Screen:** Touch and hold an empty area, tap **Edit** or **Add Widget**, search for **Zakho Prayer** or **Zakho Weather**, choose small, medium, or large, and add it.
-- **Lock Screen:** Touch and hold the Lock Screen, choose **Customize**, select **Lock Screen**, tap a widget area, then choose **Zakho Prayer** or **Zakho Weather** and an inline, circular, or rectangular style.
+- **Home Screen:** Touch and hold an empty area, tap **Edit** or **Add Widget**, search **Zakho Prayer** or **Zakho Weather**, choose small, medium or large, and add it.
+- **Lock Screen:** Touch and hold the Lock Screen, choose **Customize**, select **Lock Screen**, tap a widget area, then choose **Zakho Prayer** or **Zakho Weather** and an inline, circular or rectangular style.
+- Open the app once after installation so it can write current weather and prayer snapshots to the shared App Group. iOS may defer later widget timeline refreshes.
 
-The app and its `.appex` widget extension both declare the same App Group. For App Group sharing to work in a signed sideloaded IPA, register/enable `group.com.waleedzaxoy.zakhoprayer` in the signing Apple Developer team and include the entitlement in the provisioning profiles used for the app and widget extension. The repository workflow intentionally produces an unsigned IPA when no signing inputs are configured.
+The app and extension both declare `group.com.waleedzaxoy.zakhoprayer`. For shared data to work in a signed sideloaded IPA, enable that App Group in the signing team and in provisioning profiles for both the app and widget extension. The workflow intentionally produces an **unsigned iPhone IPA** if signing inputs are absent.
 
 ## Build locally
 
-Requirements: macOS with Xcode 15 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: macOS with Xcode 15 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 brew install xcodegen
 xcodegen generate
-open ZakhoPrayer.xcodeproj
-```
-
-Choose the `ZakhoPrayer` scheme and an iPhone destination in Xcode. For a simulator build:
-
-```sh
 xcodebuild -project ZakhoPrayer.xcodeproj \
   -scheme ZakhoPrayer \
   -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-## Download an iPhone IPA
+The GitHub Actions workflow also verifies the live API location/timezone/units and runs the app on an **iPhone 13 Pro Max simulator** at a 428 × 926-point viewport. UI tests check full-screen layout, live 12/24-hour prayer formatting, weather-source labeling, immersive-mode exit and feature navigation. These checks do not prove behavior on a physically installed/re-signed iPhone or the iPhone widget gallery.
 
-The private GitHub Actions `iOS Build` workflow builds an unsigned device IPA and uploads it as the `ZakhoPrayer-iPhone-IPA` artifact. A simulator build is separate and cannot be installed on an iPhone. The unsigned IPA is intended for Waleed's own annual-certificate signing/installation workflow; no signing files are stored in this repository.
+## Data sources and project research
 
-CI creates or uses only an **iPhone 13 Pro Max** simulator for runtime testing. It captures the actual app, rejects solid-black compatibility bands at native 1284 × 2778 resolution, checks the 428 × 926-point viewport, and toggles the live UI between 12- and 24-hour formats, checking the next prayer and every prayer row. Screenshots and XCTest results are saved as private workflow artifacts. Device packaging checks require the launch storyboard, app/widget bundles and assets, correct bundle identifiers, valid ZIP contents, and ARM64 iOS-device binaries. Passing a simulator test does not prove behavior on a physically installed and re-signed iPhone.
-
-The repository's image and research credits are in [CREDITS.md](CREDITS.md).
-
-## Data sources
-
-- [AlAdhan Prayer Times API](https://aladhan.com/prayer-times-api)
-- [AlAdhan calculation methods](https://aladhan.com/calculation-methods)
+- [AlAdhan Prayer Times API](https://aladhan.com/prayer-times-api) and [calculation methods](https://aladhan.com/calculation-methods)
 - [Open-Meteo Forecast API](https://open-meteo.com/en/docs)
-- [Kurdistan Region Ministry of Endowment and Religious Affairs — services](https://gov.krd/english/government/entities/moera/services/)
+- [Apple WeatherKit attribution and sources](https://developer.apple.com/weatherkit/data-source-attribution/)
+- [Kurdistan Region Ministry of Endowment and Religious Affairs services](https://gov.krd/english/government/entities/moera/services/)
+- [Image credits](CREDITS.md)
+- [Open-source WidgetKit code and architecture review](OPEN-SOURCE-RESEARCH.md)
 
-AlAdhan calculates times from the app’s Zakho coordinates, method, and Asr school. The Ministry’s public services page does not publish a Zakho timetable, so the app does not label calculated times as officially issued. Check a local mosque for any local timetable or minute adjustments.
+The app does not claim AlAdhan's calculations are an official local timetable: the Ministry's public services page does not publish a Zakho schedule. See [Privacy Notes](PRIVACY.md) for fixed data points, App Group storage and the optional Qibla location permission.

@@ -12,25 +12,39 @@ struct SharedWeatherHour: Codable, Equatable, Identifiable {
 struct SharedWidgetWeather: Codable, Equatable {
     let locationName: String
     let temperatureCelsius: Double
-    let apparentTemperatureCelsius: Double
-    let weatherCode: Int
-    let isDay: Bool
+    let apparentTemperatureCelsius: Double?
     let humidityPercent: Int
     let windSpeedKmh: Double
+    let windDirectionDegrees: Double?
+    let precipitationMillimeters: Double?
+    let cloudCoverPercent: Int?
+    let weatherCode: Int
+    let isDay: Bool
     let highCelsius: Double?
     let lowCelsius: Double?
     let hourlyForecast: [SharedWeatherHour]
     let lastUpdated: Date
+    let sourceName: String?
+    let sourceKind: String?
+    let requestedCoordinates: String?
+    let resolvedCoordinates: String?
+    let modelValidAt: Date?
 }
 
 enum SharedWidgetWeatherStore {
     static let appGroupIdentifier = "group.com.waleedzaxoy.zakhoprayer"
-    static let weatherKey = "widget.weather.snapshot.v1"
+    static let weatherKey = "widget.weather.snapshot.v2"
+    private static let legacyWeatherKey = "widget.weather.snapshot.v1"
 
     static func load() -> SharedWidgetWeather? {
-        guard let defaults = UserDefaults(suiteName: appGroupIdentifier),
-              let data = defaults.data(forKey: weatherKey) else { return nil }
-        return try? JSONDecoder().decode(SharedWidgetWeather.self, from: data)
+        guard let defaults = UserDefaults(suiteName: appGroupIdentifier) else { return nil }
+        if let data = defaults.data(forKey: weatherKey), let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data) {
+            return weather
+        }
+        if let data = defaults.data(forKey: legacyWeatherKey), let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data) {
+            return weather
+        }
+        return nil
     }
 
     @discardableResult
@@ -42,8 +56,9 @@ enum SharedWidgetWeatherStore {
     }
 
     static func cachedWeather(maxAge: TimeInterval, now: Date = Date()) -> SharedWidgetWeather? {
-        guard let weather = load(), now.timeIntervalSince(weather.lastUpdated) <= maxAge else { return nil }
-        return weather
+        guard let weather = load() else { return nil }
+        let age = now.timeIntervalSince(weather.lastUpdated)
+        return age >= 0 && age <= maxAge ? weather : nil
     }
 }
 

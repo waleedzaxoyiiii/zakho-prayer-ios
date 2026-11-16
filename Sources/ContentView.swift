@@ -5,8 +5,13 @@ import WidgetKit
 struct ContentView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
     @State private var isShowingSettings = false
+    @State private var isShowingWeatherDetails = false
+    @State private var isImmersive = false
+    @State private var selectedTab: MainTab = .prayer
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
+
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+    private let zakhoTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
     var body: some View {
         ZStack {
@@ -16,26 +21,24 @@ struct ContentView: View {
             BridgeScene()
                 .ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    nextPrayerCard
-                    weatherCard
-                    prayerTimesCard
-                    footer
+            if isImmersive {
+                immersiveControls
+                    .transition(.opacity)
+            } else {
+                VStack(spacing: 0) {
+                    if selectedTab == .prayer {
+                        prayerHome
+                    } else {
+                        FeaturePage(tab: selectedTab)
+                    }
+                    MainTabBar(selection: $selectedTab)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                .transition(.opacity)
             }
-            .refreshable {
-                await viewModel.refresh()
-            }
-            .accessibilityIdentifier("prayer-home-screen")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .statusBarHidden(isImmersive)
+        .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
         .task {
             await viewModel.refresh()
         }
@@ -50,56 +53,124 @@ struct ContentView: View {
                 .environmentObject(viewModel)
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $isShowingWeatherDetails) {
+            WeatherSourceDetails(weather: viewModel.weather)
+        }
+        .animation(.easeInOut(duration: 0.22), value: isImmersive)
+        .animation(.easeInOut(duration: 0.20), value: selectedTab)
+    }
+
+    private var prayerHome: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 15) {
+                header
+                nextPrayerCard
+                weatherCard
+                prayerTimesCard
+                Text("by Waleed Zaxoyi")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 1)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .refreshable {
+            await viewModel.refresh()
+        }
+        .accessibilityIdentifier("prayer-home-screen")
     }
 
     private var formattedDate: String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US")
-        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+        formatter.timeZone = zakhoTimeZone
         formatter.dateFormat = "EEEE, MMMM d"
         return formatter.string(from: Date())
     }
 
-    private var header: some View {
-        HStack(spacing: 11) {
-            Image("BrandMark")
-                .resizable()
-                .scaledToFill()
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(.white.opacity(0.20), lineWidth: 1)
-                }
-                .accessibilityHidden(true)
+    private var greeting: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zakhoTimeZone
+        switch calendar.component(.hour, from: Date()) {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<21: return "Good evening"
+        default: return "Good night"
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ZAKHO PRAYER")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .tracking(2.1)
+    private var header: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(greeting)
+                    .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("DALAL BRIDGE  ·  ZAKHO, IRAQ")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .accessibilityIdentifier("contextual-greeting")
+                Text("DALAL BRIDGE  ·  ZAKHO KURDISTAN")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .tracking(1.1)
-                    .foregroundStyle(.white.opacity(0.70))
+                    .foregroundStyle(.white.opacity(0.72))
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 5)
+
+            Button {
+                isImmersive = true
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            }
+            .accessibilityLabel("Open immersive scene")
+            .accessibilityIdentifier("open-immersive-scene")
 
             Button {
                 isShowingSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 42, height: 42)
                     .background(.ultraThinMaterial, in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
             .accessibilityLabel("Open prayer and scene settings")
         }
         .padding(.top, 4)
+    }
+
+    private var immersiveControls: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Button {
+                    isImmersive = false
+                } label: {
+                    Label("Return", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                }
+                .accessibilityLabel("Exit immersive scene")
+                .accessibilityIdentifier("exit-immersive-scene")
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var nextPrayerCard: some View {
@@ -160,10 +231,7 @@ struct ContentView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 18)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
-                .strokeBorder(.white.opacity(0.17), lineWidth: 1)
-        }
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.white.opacity(0.17), lineWidth: 1))
     }
 
     private var weatherCard: some View {
@@ -174,63 +242,116 @@ struct ContentView: View {
                 .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.61))
                 .frame(width: 40, height: 40)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.weather?.condition.title ?? "Weather in Zakho")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Zakho Kurdistan")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Next-prayer scene · live weather")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.66))
+                    .accessibilityIdentifier("weather-location")
+                if let weather = viewModel.weather {
+                    Text(weather.condition.title)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .accessibilityIdentifier("weather-current-condition")
+                    Text("Local Weather Estimate · Open-Meteo")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.61))
+                        .accessibilityIdentifier("weather-data-source")
+                    Text(weatherTimeStatus(weather))
+                        .font(.system(size: 8, weight: .medium, design: .rounded))
+                        .foregroundStyle(viewModel.isWeatherStale ? Color.orange.opacity(0.95) : .white.opacity(0.70))
+                        .lineLimit(2)
+                        .accessibilityIdentifier("weather-update-time")
+                } else if viewModel.isLoading || viewModel.isRefreshingWeather {
+                    Text("Loading current conditions…")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                } else {
+                    Text(viewModel.weatherErrorMessage ?? "Estimate unavailable · tap refresh")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(2)
+                }
             }
-
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let weather = viewModel.weather {
-                Text("\(weather.temperatureCelsius)°")
-                    .font(.system(size: 28, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white)
-            } else if viewModel.isLoading {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(Int(weather.temperatureCelsius.rounded()))°")
+                        .font(.system(size: 27, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .accessibilityIdentifier("weather-air-temperature")
+                    if let feelsLike = weather.apparentTemperatureCelsius {
+                        Text("Feels \(Int(feelsLike.rounded()))°")
+                            .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.76))
+                            .accessibilityIdentifier("weather-feels-like")
+                    }
+                }
+            } else if viewModel.isLoading || viewModel.isRefreshingWeather {
                 ProgressView().tint(.white)
             }
+
+            Button {
+                isShowingWeatherDetails = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.83))
+                    .frame(width: 30, height: 36)
+            }
+            .accessibilityLabel("Weather source, accuracy and update details")
+            .accessibilityIdentifier("weather-details")
 
             Button {
                 Task { await viewModel.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.83))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(.white.opacity(0.09), in: Circle())
             }
             .accessibilityLabel("Refresh prayer times and weather")
+            .accessibilityIdentifier("refresh-prayer-and-weather")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+    }
+
+    private func weatherTimeStatus(_ weather: WeatherSnapshot) -> String {
+        let validTime = weather.modelValidAt.map { localTime($0) } ?? "time unavailable"
+        let fetchedTime = localTime(weather.lastUpdated)
+        if viewModel.isWeatherStale {
+            return "STALE · valid \(validTime) · last success \(fetchedTime)"
         }
+        return "Valid \(validTime) · updated \(fetchedTime)"
+    }
+
+    private func localTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zakhoTimeZone
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
     }
 
     private var prayerTimesCard: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("TODAY IN ZAKHO")
+                    Text("TODAY IN ZAKHO KURDISTAN")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(1.8)
-                        .foregroundStyle(.white.opacity(0.66))
+                        .tracking(1.4)
+                        .foregroundStyle(.white.opacity(0.70))
                     Text("Prayer times")
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                 }
                 Spacer()
-                Text("BAGHDAD TIME")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.60))
             }
             .padding(.bottom, 2)
 
@@ -264,26 +385,6 @@ struct ContentView: View {
         }
         .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.white.opacity(0.15), lineWidth: 1)
-        }
-    }
-
-    @ViewBuilder
-    private var footer: some View {
-        VStack(spacing: 4) {
-            if let message = viewModel.errorMessage, !viewModel.prayers.isEmpty {
-                Text(message)
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .multilineTextAlignment(.center)
-            }
-            Text("Prayer times: AlAdhan  ·  Weather: Open-Meteo")
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.58))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 1)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
     }
 }
