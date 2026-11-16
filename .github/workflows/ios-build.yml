@@ -13,7 +13,7 @@ jobs:
   build:
     name: Build Zakho Prayer
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 55
 
     steps:
       - name: Check out source
@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.7"' in project and 'CURRENT_PROJECT_VERSION: "9"' in project
+          assert 'MARKETING_VERSION: "1.1.8"' in project and 'CURRENT_PROJECT_VERSION: "10"' in project
 
           import re
           def localized_keys(path):
@@ -145,6 +145,21 @@ jobs:
             -resultBundlePath build/simulator-validation/ZakhoPrayerTests.xcresult \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Capture all-season weather sky previews
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 Scripts/capture_sky_previews.py --output build/sky-previews --wait-seconds 2
+
+      - name: Upload all-season weather sky previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZakhoPrayer-All-Seasons-Weather
+          path: build/sky-previews
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Export UI-test screenshots
         if: always()
         run: |
@@ -182,8 +197,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 9' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 9' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.7' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.7' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 10' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 10' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.8' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.8' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -236,8 +251,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "9" and app.get("CFBundleShortVersionString") == "1.1.7", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "9" and widget.get("CFBundleShortVersionString") == "1.1.7", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "10" and app.get("CFBundleShortVersionString") == "1.1.8", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "10" and widget.get("CFBundleShortVersionString") == "1.1.8", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
