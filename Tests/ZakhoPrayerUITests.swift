@@ -253,10 +253,13 @@ final class ZakhoPrayerUITests: XCTestCase {
             home.swipeDown()
         }
         app.buttons["Open prayer and scene settings"].tap()
-        let toggle = app.switches["clock-format-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         let settingsForm = app.collectionViews.firstMatch
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        let toggle = app.switches["clock-format-toggle"]
+        for _ in 0..<12 where !toggle.exists {
+            settingsForm.swipeUp()
+        }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         for _ in 0..<12 where !toggle.isHittable {
             settingsForm.swipeUp()
         }
