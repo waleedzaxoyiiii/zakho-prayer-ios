@@ -36,7 +36,7 @@ jobs:
             -scheme ZakhoPrayer \
             -configuration Release \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/DerivedData \
+            -derivedDataPath build/SimulatorDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
 
@@ -44,9 +44,39 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ZakhoPrayer-Simulator
-          path: build/DerivedData/Build/Products/Release-iphonesimulator/ZakhoPrayer.app
+          path: build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/ZakhoPrayer.app
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild \
+            -project ZakhoPrayer.xcodeproj \
+            -scheme ZakhoPrayer \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DeviceDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned iPhone IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
+          test -d "$APP_PATH"
+          mkdir -p build/unsigned-ipa/Payload
+          cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-unsigned.ipa
+          unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/'
+          ls -lh build/ZakhoPrayer-unsigned.ipa
+
+      - name: Upload unsigned iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZakhoPrayer-iPhone-IPA
+          path: build/ZakhoPrayer-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Check Apple signing configuration
         id: signing
@@ -61,7 +91,7 @@ jobs:
             echo "Apple signing inputs are configured."
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Apple signing inputs are not configured; no iPhone-installable IPA will be produced."
+            echo "No Apple signing inputs; the device IPA is available unsigned for the owner's installation/signing workflow."
           fi
 
       - name: Prepare signing assets
@@ -147,28 +177,40 @@ jobs:
 
           test -f build/export/ZakhoPrayer.ipa
 
-      - name: Upload signed IPA
+      - name: Upload signed iPhone IPA
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: ZakhoPrayer-iPhone-IPA
+          name: ZakhoPrayer-iPhone-IPA-Signed
           path: build/export/ZakhoPrayer.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
-      - name: Attach IPA to version release
-        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.ready == 'true'
+      - name: Publish IPA to private version release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" build/export/ZakhoPrayer.ipa --title "$GITHUB_REF_NAME" --generate-notes
+          SIGNING_READY: ${{ steps.signing.outputs.ready }}
+        run: |
+          if [[ "$SIGNING_READY" == "true" ]]; then
+            IPA_PATH="build/export/ZakhoPrayer.ipa"
+            RELEASE_NOTES="Signed iPhone IPA for Zakho Prayer."
+          else
+            IPA_PATH="build/ZakhoPrayer-unsigned.ipa"
+            RELEASE_NOTES="Unsigned iPhone-device IPA. Use the owner's annual installation/signing workflow if the installer requires signing."
+          fi
+          gh release create "$GITHUB_REF_NAME" "$IPA_PATH" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "$RELEASE_NOTES"
 
       - name: Build summary
         if: always()
         env:
           SIGNING_READY: ${{ steps.signing.outputs.ready }}
         run: |
+          echo "Device-targeted IPA: build/ZakhoPrayer-unsigned.ipa (uploaded as the ZakhoPrayer-iPhone-IPA artifact)." >> "$GITHUB_STEP_SUMMARY"
           if [[ "$SIGNING_READY" == "true" ]]; then
-            echo "A signed iPhone IPA was exported." >> "$GITHUB_STEP_SUMMARY"
+            echo "A signed iPhone IPA was also exported." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "The iOS Simulator app was built. Add the Apple signing secrets described in README.md to export an iPhone-installable IPA." >> "$GITHUB_STEP_SUMMARY"
+            echo "The IPA is unsigned; use your own signing/installation tool if required." >> "$GITHUB_STEP_SUMMARY"
           fi

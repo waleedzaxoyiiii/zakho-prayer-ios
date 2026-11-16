@@ -35,20 +35,13 @@ xcodebuild -project ZakhoPrayer.xcodeproj \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-## GitHub Actions and iPhone-installable IPA
+## Download an iPhone IPA
 
-The `iOS Build` workflow builds a simulator app on pushes and can be started manually from the repository's Actions tab. A simulator build is not an iPhone-installable IPA.
+Every successful `iOS Build` workflow run builds a device-targeted `ZakhoPrayer-unsigned.ipa` and uploads it as the private `ZakhoPrayer-iPhone-IPA` artifact. Download it from the run page under the repository's Actions tab. Artifacts are kept for 30 days. A simulator build is separate and cannot be installed on an iPhone.
 
-To export a directly installable IPA, configure these GitHub Actions repository secrets:
+The device IPA is unsigned by default. Use your annual certificate and your preferred installer/signing tool if it requires signing; no signing certificate needs to be added to this repository. If you create a version tag such as `v1.0.0`, the workflow also publishes the IPA as an asset on a private GitHub Release, so the download link remains available with the release.
 
-- `APPLE_CERTIFICATE_BASE64`: Base64-encoded `.p12` signing certificate, including its private key.
-- `APPLE_CERTIFICATE_PASSWORD`: Password used to export that `.p12`.
-- `APPLE_PROVISIONING_PROFILE_BASE64`: Base64-encoded Ad Hoc provisioning profile for this app. The profile must match the certificate and include the iPhone UDID(s) on which the IPA will be installed.
-- `APPLE_TEAM_ID`: Apple Developer Team ID that owns the certificate and profile.
-
-The workflow exports an Ad Hoc IPA by default for direct installation on registered devices. If you use a development profile instead, set the repository variables `APPLE_EXPORT_METHOD=development` and `APPLE_SIGNING_IDENTITY=Apple Development`; the default signing identity is `Apple Distribution`. After a signed build, GitHub Actions uploads `ZakhoPrayer.ipa` as an artifact. Pushing a version tag such as `v1.0.0` also attaches the signed IPA to a private GitHub Release.
-
-An annual Apple Developer membership alone is not enough to sign the build: the matching certificate with private key, Team ID, and device-specific provisioning profile are required. Do not commit signing files or secrets to this repository.
+If you later want GitHub Actions to sign the IPA itself, configure the following repository secrets: `APPLE_CERTIFICATE_BASE64` (a base64-encoded `.p12` including the private key), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64` (a matching profile containing the device UDID), and `APPLE_TEAM_ID`. Ad Hoc signing is the default. A development profile can be selected with the repository variables `APPLE_EXPORT_METHOD=development` and `APPLE_SIGNING_IDENTITY=Apple Development`; the default identity is `Apple Distribution`. Never commit signing files or secrets.
 
 ## Data sources
 

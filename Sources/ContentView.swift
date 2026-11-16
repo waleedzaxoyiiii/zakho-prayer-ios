@@ -37,7 +37,7 @@ struct ContentView: View {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US")
-        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
+        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
         formatter.dateFormat = "EEEE, MMMM d"
         return formatter.string(from: Date())
     }
