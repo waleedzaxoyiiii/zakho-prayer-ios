@@ -2,7 +2,7 @@ import SwiftUI
 import CoreLocation
 import Combine
 
-struct MainTabBar: View {
+private struct LegacyMainTabBar: View {
     @Binding var selection: MainTab
 
     var body: some View {
@@ -48,10 +48,10 @@ enum MainTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .prayer: return "Prayer"
-        case .duas: return "Duas"
-        case .qibla: return "Qibla"
-        case .tasbeeh: return "Tasbeeh"
+        case .prayer: return AppLanguage.text(english: "Prayer", arabic: "الصلاة")
+        case .duas: return AppLanguage.text(english: "Duas", arabic: "الأدعية")
+        case .qibla: return AppLanguage.text(english: "Qibla", arabic: "القبلة")
+        case .tasbeeh: return AppLanguage.text(english: "Tasbeeh", arabic: "التسبيح")
         }
     }
 
@@ -82,11 +82,11 @@ struct FeaturePage: View {
         case .prayer:
             EmptyView()
         case .duas:
-            DuasPage()
+            DailyDuasPage()
         case .qibla:
             QiblaPage()
         case .tasbeeh:
-            TasbeehPage()
+            PersistentTasbeehPage()
         }
     }
 }
@@ -234,7 +234,7 @@ private struct QiblaPage: View {
                     Text(compass.trueHeading == nil ? "From true north · Zakho" : "Turn the arrow toward the Kaaba")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
-                    Text(compass.status)
+                        Text(AppLanguage.localizedDynamic(compass.status))
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.66))
                         .multilineTextAlignment(.center)
@@ -542,13 +542,13 @@ struct WeatherSourceDetails: View {
                 }
             }
             .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
-            .preferredColorScheme(.dark)
+            .environment(\.colorScheme, .dark)
         }
     }
 
     private func localTime(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
         formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)

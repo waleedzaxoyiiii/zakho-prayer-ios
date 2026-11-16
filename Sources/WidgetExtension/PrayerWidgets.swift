@@ -10,7 +10,7 @@ private struct WidgetPrayerTime: Identifiable {
 
 private func formattedWidgetHour(_ date: Date) -> String {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US")
+    formatter.locale = Locale(identifier: AppLanguage.identifier)
     formatter.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
     formatter.dateFormat = SharedWidgetPrayerSettingsStore.load().uses24HourClock ? "HH" : "h a"
     return formatter.string(from: date)
@@ -20,6 +20,9 @@ private struct PrayerWidgetEntry: TimelineEntry {
     let date: Date
     let nextName: String
     let nextTime: String
+    let followingName: String
+    let followingTime: String
+    let upcoming: [WidgetPrayerTime]
     let countdown: String
     let shortCountdown: String
     let progress: Double
@@ -32,7 +35,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
     private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
     func placeholder(in context: Context) -> PrayerWidgetEntry {
-        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
+        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
@@ -89,25 +92,31 @@ private struct PrayerWidgetProvider: TimelineProvider {
             return (prayer, prayerDate)
         }
         let all = todayCandidates + tomorrowCandidates
-        let next = all.filter { $0.1 > date }.min(by: { $0.1 < $1.1 })
+        let upcoming = all.filter { $0.1 > date }.sorted(by: { $0.1 < $1.1 })
         let previous = all.filter { $0.1 <= date }.max(by: { $0.1 < $1.1 })
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let displayedPrayers = calendar.isDate(date, inSameDayAs: baseDay) ? today : calendar.isDate(date, inSameDayAs: nextDay) ? tomorrow : []
         let displayedToday = displayedPrayers.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock)) }
+        let upcomingSnapshot = upcoming.prefix(5).map { prayer in
+            WidgetPrayerTime(name: prayer.0.name, time: displayPrayerTime(prayer.0.time, use24HourClock: settings.uses24HourClock))
+        }
 
-        guard let next else {
-            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+        guard let next = upcoming.first else {
+            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
         }
         let minutesRemaining = max(0, Int(next.1.timeIntervalSince(date) / 60))
         let hours = minutesRemaining / 60
         let minutes = minutesRemaining % 60
         let countdown = hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
         let shortCountdown = hours > 0 ? "\(hours)h" : "\(minutes)m"
+        let following = upcoming.dropFirst().first
+        let followingName = following?.0.name ?? ""
+        let followingTime = following.map { displayPrayerTime($0.0.time, use24HourClock: settings.uses24HourClock) } ?? "--:--"
         let previousDate = previous?.1 ?? date
         let totalInterval = next.1.timeIntervalSince(previousDate)
         let progress = totalInterval > 0 ? min(1, max(0, date.timeIntervalSince(previousDate) / totalInterval)) : 0
-        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), followingName: followingName, followingTime: followingTime, upcoming: upcomingSnapshot, countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
     }
 
     private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
@@ -189,7 +198,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
         calendar.timeZone = timeZone
         guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: Date())) else { return time }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
         formatter.timeZone = timeZone
         formatter.dateFormat = use24HourClock ? "HH:mm" : "h:mm a"
         return formatter.string(from: date)
@@ -223,53 +232,488 @@ private struct AlAdhanWidgetResponse: Decodable {
     struct Payload: Decodable { let timings: [String: String] }
 }
 
+private enum PrayerWidgetLayout {
+    case nextPrayer
+    case dailySchedule
+    case countdown
+}
+
 private struct PrayerWidgetView: View {
     let entry: PrayerWidgetEntry
+    let layout: PrayerWidgetLayout
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         if #available(iOSApplicationExtension 17.0, *) {
-            widgetContent.containerBackground(for: .widget) {
+            localizedWidgetContent.containerBackground(for: .widget) {
                 Color(red: 0.035, green: 0.06, blue: 0.10)
             }
         } else {
-            widgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
+            localizedWidgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
         }
+    }
+
+    private var localizedWidgetContent: some View {
+        widgetContent
+            .environment(\.locale, Locale(identifier: AppLanguage.identifier))
+            .environment(\.layoutDirection, AppLanguage.isArabic ? .rightToLeft : .leftToRight)
     }
 
     @ViewBuilder
     private var widgetContent: some View {
-        switch family {
-        case .accessoryInline:
-            Text("\(Image(systemName: "moon.stars.fill"))  Next prayer · \(entry.nextTime == "--:--" ? "Loading…" : entry.nextTime)")
-                .accessibilityLabel(entry.nextTime == "--:--" ? "Next prayer time loading" : "Next prayer at \(entry.nextTime)")
-        case .accessoryCircular:
+        switch layout {
+        case .nextPrayer:
+            switch family {
+            case .accessoryInline:
+                Text(inlinePrayerLabel)
+                    .accessibilityLabel(inlinePrayerLabel)
+            case .accessoryCircular:
+                circularPrayerWidget
+            case .accessoryRectangular:
+                rectangularPrayerWidget
+            case .systemMedium:
+                mediumWidget
+            case .systemLarge:
+                largeWidget
+            default:
+                smallWidget
+            }
+        case .dailySchedule:
+            switch family {
+            case .accessoryInline:
+                Text(inlinePrayerLabel)
+                    .accessibilityLabel(inlinePrayerLabel)
+            case .accessoryCircular:
+                scheduleCircularWidget
+            case .accessoryRectangular:
+                scheduleRectangularWidget
+            case .systemMedium:
+                scheduleMediumWidget
+            case .systemLarge:
+                scheduleLargeWidget
+            default:
+                scheduleSmallWidget
+            }
+        case .countdown:
+            switch family {
+            case .accessoryInline:
+                Text(inlinePrayerLabel)
+                    .accessibilityLabel(inlinePrayerLabel)
+            case .accessoryCircular:
+                countdownCircularWidget
+            case .accessoryRectangular:
+                countdownRectangularWidget
+            case .systemMedium:
+                countdownMediumWidget
+            case .systemLarge:
+                countdownLargeWidget
+            default:
+                countdownSmallWidget
+            }
+        }
+    }
+
+    private var inlinePrayerLabel: String {
+        return "\(AppLanguage.prayerName(entry.nextName)) · \(entry.nextTime)"
+    }
+
+    @ViewBuilder
+    private var circularPrayerWidget: some View {
+        if SharedWidgetAppearanceStore.circularPrayerLayout == "time" {
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 1) {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 9, weight: .medium))
+                    Text(entry.nextTime)
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AppLanguage.text(
+                english: "\(AppLanguage.prayerName(entry.nextName)) at \(entry.nextTime)",
+                arabic: "\(AppLanguage.prayerName(entry.nextName)) في \(entry.nextTime)"
+            ))
+        } else {
             Gauge(value: entry.progress, in: 0...1) {
                 Image(systemName: "moon.stars.fill")
             } currentValueLabel: {
-                Text(entry.shortCountdown)
+                Text(AppLanguage.countdown(entry.shortCountdown))
                     .font(.system(size: 9, weight: .bold, design: .rounded))
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
-        case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Text("NEXT PRAYER  ·  \(entry.nextTime)")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Text(entry.nextName)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                Text(entry.countdown.isEmpty ? "Open app to load prayer times" : "in \(entry.countdown)")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-        case .systemMedium:
-            mediumWidget
-        case .systemLarge:
-            largeWidget
-        default:
-            smallWidget
         }
+    }
+
+    @ViewBuilder
+    private var rectangularPrayerWidget: some View {
+        if SharedWidgetAppearanceStore.rectangularPrayerLayout == "schedule" {
+            rectangularPrayerSchedule
+        } else {
+            rectangularNextPrayer
+        }
+    }
+
+    private var rectangularNextPrayer: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("NEXT PRAYER  ·  \(entry.nextTime)")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(AppLanguage.prayerName(entry.nextName))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+            Text(entry.countdown.isEmpty ? AppLanguage.localizedDynamic("Open app to load prayer times") : AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var rectangularPrayerSchedule: some View {
+        let prayers = Array(entry.upcoming.prefix(3))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("PRAYER TIMES")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+            if prayers.isEmpty {
+                Text(AppLanguage.localizedDynamic("Open app to load prayer times"))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+            } else {
+                ForEach(prayers) { prayer in
+                    HStack(spacing: 4) {
+                        Text(AppLanguage.prayerName(prayer.name))
+                        Spacer(minLength: 2)
+                        Text(prayer.time).monospacedDigit()
+                    }
+                    .font(.system(size: 11, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
+                }
+            }
+        }
+    }
+
+    private var scheduleSmallWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .tracking(0.9)
+                    Spacer(minLength: 2)
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                }
+                .foregroundStyle(.white.opacity(0.82))
+                Spacer(minLength: 0)
+                Text(AppLanguage.prayerName(entry.nextName))
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                Divider().overlay(.white.opacity(0.35))
+                ForEach(Array(entry.upcoming.dropFirst().prefix(2))) { prayer in
+                    HStack(spacing: 4) {
+                        Text(AppLanguage.prayerName(prayer.name))
+                        Spacer(minLength: 2)
+                        Text(prayer.time).monospacedDigit()
+                    }
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.82))
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+    }
+
+    private var scheduleMediumWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.30), .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
+            HStack(spacing: 11) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("NEXT PRAYER")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .tracking(1)
+                        .foregroundStyle(.white.opacity(0.7))
+                    Text(AppLanguage.prayerName(entry.nextName))
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+                    Text(entry.nextTime)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                    Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle().fill(.white.opacity(0.28)).frame(width: 1)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TODAY'S PRAYER TIMES")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .tracking(0.5)
+                        .foregroundStyle(.white.opacity(0.72))
+                    prayerScheduleRows(entry.today, fontSize: 10)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(.white)
+            .padding(13)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var scheduleLargeWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tracking(1.2)
+                            .foregroundStyle(.white.opacity(0.72))
+                        Text("TODAY'S PRAYER TIMES")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .tracking(0.6)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(AppLanguage.prayerName(entry.nextName))
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                        Text("\(entry.nextTime) · \(AppLanguage.countdown(entry.countdown))")
+                            .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    }
+                }
+                Divider().overlay(.white.opacity(0.33))
+                prayerScheduleRows(entry.today, fontSize: 14)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    private func prayerScheduleRows(_ prayers: [WidgetPrayerTime], fontSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if prayers.isEmpty {
+                Text(AppLanguage.localizedDynamic("Open app to load prayer times"))
+                    .font(.system(size: fontSize, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.8))
+            } else {
+                ForEach(prayers) { prayer in
+                    HStack(spacing: 6) {
+                        Text(AppLanguage.prayerName(prayer.name))
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(prayer.time).monospacedDigit()
+                    }
+                    .font(.system(size: fontSize, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(prayer.name == entry.nextName ? Color.white : Color.white.opacity(0.78))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(prayer.name == entry.nextName ? Color(red: 0.72, green: 0.49, blue: 0.29).opacity(0.42) : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+            }
+        }
+    }
+
+    private var scheduleCircularWidget: some View {
+        Gauge(value: entry.progress, in: 0...1) {
+            Image(systemName: "moon.stars.fill")
+        } currentValueLabel: {
+            Text(AppLanguage.countdown(entry.shortCountdown))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+    }
+
+    private var scheduleRectangularWidget: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("UPCOMING PRAYERS")
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+            ForEach(Array(entry.upcoming.prefix(2))) { prayer in
+                HStack(spacing: 4) {
+                    Text(AppLanguage.prayerName(prayer.name))
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Text(prayer.time).monospacedDigit()
+                }
+                .font(.system(size: 11, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
+            }
+            Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var countdownSmallWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.36), .black.opacity(0.80)], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 5) {
+                progressRing(size: 66, lineWidth: 5)
+                Text(AppLanguage.prayerName(entry.nextName))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+                Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(.white)
+            .padding(10)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+    }
+
+    private var countdownMediumWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.30), .black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+            HStack(spacing: 14) {
+                progressRing(size: 76, lineWidth: 6)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("COUNTDOWN TO PRAYER")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .tracking(0.65)
+                        .foregroundStyle(.white.opacity(0.72))
+                    Text(AppLanguage.prayerName(entry.nextName))
+                        .font(.system(size: 21, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    HStack(spacing: 5) {
+                        Text(entry.nextTime).monospacedDigit()
+                        Text("·")
+                        Text(AppLanguage.countdown(entry.countdown))
+                    }
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    HStack(spacing: 9) {
+                        ForEach(Array(entry.upcoming.dropFirst().prefix(2))) { prayer in
+                            HStack(spacing: 3) {
+                                Text(AppLanguage.prayerName(prayer.name))
+                                Text(prayer.time).monospacedDigit()
+                            }
+                            .font(.system(size: 8, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(.white)
+            .padding(14)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var countdownLargeWidget: some View {
+        ZStack {
+            backgroundImage
+            LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.80)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    progressRing(size: 76, lineWidth: 6)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("COUNTDOWN TO PRAYER")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tracking(0.75)
+                            .foregroundStyle(.white.opacity(0.72))
+                        Text(AppLanguage.prayerName(entry.nextName))
+                            .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        Text("\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    }
+                    Spacer(minLength: 0)
+                }
+                Divider().overlay(.white.opacity(0.30))
+                Text("TODAY'S PRAYER TIMES")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundStyle(.white.opacity(0.72))
+                prayerScheduleRows(entry.today, fontSize: 12)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    private var countdownCircularWidget: some View {
+        Gauge(value: entry.progress, in: 0...1) {
+            Image(systemName: "moon.stars.fill")
+        } currentValueLabel: {
+            Text(AppLanguage.countdown(entry.shortCountdown))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
+    }
+
+    private var countdownRectangularWidget: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(AppLanguage.prayerName(entry.nextName))
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(entry.nextTime).monospacedDigit()
+            }
+            .font(.system(size: 13, weight: .medium, design: .rounded))
+            Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+            if !entry.followingName.isEmpty {
+                HStack(spacing: 4) {
+                    Text(AppLanguage.text(english: "Then", arabic: "ثم"))
+                    Text(AppLanguage.prayerName(entry.followingName))
+                    Spacer(minLength: 2)
+                    Text(entry.followingTime).monospacedDigit()
+                }
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+            }
+        }
+    }
+
+    private func progressRing(size: CGFloat, lineWidth: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.22), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(1, max(0, entry.progress))))
+                .stroke(Color(red: 1.0, green: 0.78, blue: 0.48), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text(AppLanguage.countdown(entry.shortCountdown))
+                .font(.system(size: max(10, size * 0.18), weight: .bold, design: .rounded).monospacedDigit())
+                .minimumScaleFactor(0.65)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppLanguage.text(english: "Time until \(AppLanguage.prayerName(entry.nextName)): \(entry.countdown)", arabic: "الوقت حتى \(AppLanguage.prayerName(entry.nextName)): \(AppLanguage.countdown(entry.countdown))"))
     }
 
     private var smallWidget: some View {
@@ -278,7 +722,7 @@ private struct PrayerWidgetView: View {
             LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.68)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label("ZAKHO", systemImage: "location.fill")
+                    Label(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"), systemImage: "location.fill")
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1)
                     Spacer(minLength: 2)
@@ -289,13 +733,13 @@ private struct PrayerWidgetView: View {
                 }
                 .foregroundStyle(.white.opacity(0.86))
                 Spacer(minLength: 2)
-                Text(entry.nextName)
+                Text(AppLanguage.prayerName(entry.nextName))
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
                     .foregroundStyle(.white)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(entry.nextTime == "--:--" ? entry.countdown : "\(entry.nextTime)  ·  \(entry.countdown)")
+                    Text(entry.nextTime == "--:--" ? AppLanguage.localizedDynamic(entry.countdown) : "\(entry.nextTime)  ·  \(AppLanguage.countdown(entry.countdown))")
                         .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                     Spacer(minLength: 1)
@@ -321,14 +765,14 @@ private struct PrayerWidgetView: View {
                         .tracking(1.4)
                         .foregroundStyle(.white.opacity(0.70))
                     Spacer(minLength: 0)
-                    Text(entry.nextName)
+                    Text(AppLanguage.prayerName(entry.nextName))
                         .font(.system(size: 25, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                     Text(entry.nextTime)
                         .font(.system(size: 13, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.84))
-                    Text(entry.countdown.isEmpty ? "Open app to load" : "in \(entry.countdown)")
+                    Text(entry.countdown.isEmpty ? AppLanguage.localizedDynamic("Open app to load") : AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
                         .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                     if let weather = entry.weather {
@@ -353,7 +797,7 @@ private struct PrayerWidgetView: View {
                     } else {
                         ForEach(entry.today) { prayer in
                             HStack(spacing: 4) {
-                                Text(prayer.name)
+                                Text(AppLanguage.prayerName(prayer.name))
                                     .lineLimit(1)
                                 Spacer(minLength: 1)
                                 Text(prayer.time)
@@ -383,11 +827,11 @@ private struct PrayerWidgetView: View {
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .tracking(1.5)
                             .foregroundStyle(.white.opacity(0.70))
-                        Text(entry.nextName)
+                        Text(AppLanguage.prayerName(entry.nextName))
                             .font(.system(size: 31, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                        Text(entry.nextTime == "--:--" ? entry.countdown : "\(entry.nextTime)  ·  in \(entry.countdown)")
+                        Text(entry.nextTime == "--:--" ? AppLanguage.localizedDynamic(entry.countdown) : "\(entry.nextTime)  ·  \(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))")
                             .font(.system(size: 14, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                     }
@@ -416,7 +860,7 @@ private struct PrayerWidgetView: View {
                     } else {
                         ForEach(entry.today) { prayer in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(prayer.name.uppercased())
+                                Text(AppLanguage.prayerName(prayer.name))
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
                                     .tracking(0.8)
                                     .foregroundStyle(.white.opacity(0.69))
@@ -482,12 +926,18 @@ private struct ZakhoWeatherWidgetView: View {
 
     var body: some View {
         if #available(iOSApplicationExtension 17.0, *) {
-            widgetContent.containerBackground(for: .widget) {
+            localizedWidgetContent.containerBackground(for: .widget) {
                 Color(red: 0.035, green: 0.06, blue: 0.10)
             }
         } else {
-            widgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
+            localizedWidgetContent.background(Color(red: 0.035, green: 0.06, blue: 0.10))
         }
+    }
+
+    private var localizedWidgetContent: some View {
+        widgetContent
+            .environment(\.locale, Locale(identifier: AppLanguage.identifier))
+            .environment(\.layoutDirection, AppLanguage.isArabic ? .rightToLeft : .leftToRight)
     }
 
     @ViewBuilder
@@ -513,7 +963,7 @@ private struct ZakhoWeatherWidgetView: View {
             weatherBackground
             if let weather = entry.weather {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(weather.locationName.uppercased())
+                    Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1.2)
                         .foregroundStyle(.white.opacity(0.82))
@@ -555,7 +1005,7 @@ private struct ZakhoWeatherWidgetView: View {
             if let weather = entry.weather {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(weather.locationName)
+                        Text(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان"))
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.82))
                         Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
@@ -625,7 +1075,7 @@ private struct ZakhoWeatherWidgetView: View {
                 VStack(alignment: .leading, spacing: 13) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(weather.locationName.uppercased())
+                            Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .tracking(1.3)
                                 .foregroundStyle(.white.opacity(0.76))
@@ -725,7 +1175,7 @@ private struct ZakhoWeatherWidgetView: View {
                         .fontWeight(.semibold)
                 }
                 .font(.system(size: 17, weight: .medium, design: .rounded))
-                Text(weather.locationName)
+                Text(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان"))
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                 Text(WeatherCondition(weatherCode: weather.weatherCode).title)
                     .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -739,7 +1189,7 @@ private struct ZakhoWeatherWidgetView: View {
 
     private var inlineLockScreen: some View {
         if let weather = entry.weather {
-            Text("Zakho \(Int(weather.temperatureCelsius.rounded()))° · \(WeatherCondition(weatherCode: weather.weatherCode).title)")
+            Text("\(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان")) · \(Int(weather.temperatureCelsius.rounded()))° · \(WeatherCondition(weatherCode: weather.weatherCode).title)")
         } else {
             Text("Zakho weather unavailable")
         }
@@ -794,7 +1244,9 @@ private struct ZakhoWeatherWidgetView: View {
     }
 
     private func windDirection(_ degrees: Double) -> String {
-        let directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let english = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let arabic = ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"]
+        let directions = AppLanguage.isArabic ? arabic : english
         let normalized = degrees.truncatingRemainder(dividingBy: 360)
         let index = Int(((normalized + 22.5) / 45).rounded(.down)) % directions.count
         return directions[index]
@@ -803,13 +1255,15 @@ private struct ZakhoWeatherWidgetView: View {
     private func weatherFreshnessLabel(_ weather: SharedWidgetWeather) -> String {
         let validAt = weather.modelValidAt ?? weather.lastUpdated
         let isStale = Date().timeIntervalSince(validAt) > 45 * 60
-        let prefix = isStale ? "STALE · " : ""
-        return "\(prefix)Valid \(localTime(validAt)) · updated \(localTime(weather.lastUpdated)) Zakho local time"
+        return AppLanguage.text(
+            english: "\(isStale ? "STALE · " : "")Valid \(localTime(validAt)) · updated \(localTime(weather.lastUpdated)) Zakho local time",
+            arabic: "\(isStale ? "قراءة قديمة · " : "")صالحة عند \(localTime(validAt)) · حُدّثت \(localTime(weather.lastUpdated)) بالتوقيت المحلي لزاخو"
+        )
     }
 
     private func localTime(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
         formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)
@@ -819,10 +1273,32 @@ private struct ZakhoWeatherWidgetView: View {
 struct ZakhoPrayerWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ZakhoPrayerWidget", provider: PrayerWidgetProvider()) { entry in
-            PrayerWidgetView(entry: entry)
+            PrayerWidgetView(entry: entry, layout: .nextPrayer)
         }
-        .configurationDisplayName("Zakho Prayer")
-        .description("Next prayer, daily schedule, and current weather for Zakho.")
+        .configurationDisplayName("Zakho Prayer — Next")
+        .description("Upcoming prayer and countdown for Zakho.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+struct ZakhoPrayerScheduleWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ZakhoPrayerScheduleWidget", provider: PrayerWidgetProvider()) { entry in
+            PrayerWidgetView(entry: entry, layout: .dailySchedule)
+        }
+        .configurationDisplayName("Zakho Prayer Schedule")
+        .description("Today's prayer schedule and upcoming prayer times for Zakho.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+struct ZakhoPrayerCountdownWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ZakhoPrayerCountdownWidget", provider: PrayerWidgetProvider()) { entry in
+            PrayerWidgetView(entry: entry, layout: .countdown)
+        }
+        .configurationDisplayName("Zakho Prayer Countdown")
+        .description("A progress ring and the time remaining until the next prayer.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -842,6 +1318,8 @@ struct ZakhoWeatherWidget: Widget {
 struct ZakhoPrayerWidgetBundle: WidgetBundle {
     var body: some Widget {
         ZakhoPrayerWidget()
+        ZakhoPrayerScheduleWidget()
+        ZakhoPrayerCountdownWidget()
         ZakhoWeatherWidget()
     }
 }

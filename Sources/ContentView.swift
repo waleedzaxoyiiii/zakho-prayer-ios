@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var isShowingWeatherDetails = false
     @State private var isImmersive = false
     @State private var selectedTab: MainTab = .prayer
+    @AppStorage("app.language") private var appLanguage = "en"
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
 
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -27,18 +28,13 @@ struct ContentView: View {
                 immersiveControls
                     .transition(.opacity)
             } else {
-                VStack(spacing: 0) {
-                    if selectedTab == .prayer {
-                        prayerHome
-                    } else {
-                        FeaturePage(tab: selectedTab)
-                    }
-                    MainTabBar(selection: $selectedTab)
-                }
+                tabNavigation
                 .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.locale, Locale(identifier: appLanguage))
+        .environment(\.layoutDirection, appLanguage == "ar" ? .rightToLeft : .leftToRight)
         .statusBarHidden(isImmersive)
         .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
         .task {
@@ -61,13 +57,62 @@ struct ContentView: View {
             SettingsView()
                 .environmentObject(viewModel)
                 .environmentObject(notificationManager)
-                .preferredColorScheme(.dark)
+                .environment(\.colorScheme, .dark)
         }
         .sheet(isPresented: $isShowingWeatherDetails) {
             WeatherSourceDetails(weather: viewModel.weather)
         }
         .animation(.easeInOut(duration: 0.22), value: isImmersive)
         .animation(.easeInOut(duration: 0.20), value: selectedTab)
+    }
+
+    @ViewBuilder
+    private var tabNavigation: some View {
+        if #available(iOS 26.0, *) {
+            TabView(selection: $selectedTab) {
+                Tab(value: MainTab.prayer) {
+                    prayerHome.environment(\.colorScheme, .dark)
+                } label: {
+                    Label(MainTab.prayer.title, systemImage: MainTab.prayer.symbol)
+                        .accessibilityIdentifier("tab-prayer")
+                }
+
+                Tab(value: MainTab.duas) {
+                    FeaturePage(tab: .duas).environment(\.colorScheme, .dark)
+                } label: {
+                    Label(MainTab.duas.title, systemImage: MainTab.duas.symbol)
+                        .accessibilityIdentifier("tab-duas")
+                }
+
+                Tab(value: MainTab.qibla) {
+                    FeaturePage(tab: .qibla).environment(\.colorScheme, .dark)
+                } label: {
+                    Label(MainTab.qibla.title, systemImage: MainTab.qibla.symbol)
+                        .accessibilityIdentifier("tab-qibla")
+                }
+
+                Tab(value: MainTab.tasbeeh) {
+                    FeaturePage(tab: .tasbeeh).environment(\.colorScheme, .dark)
+                } label: {
+                    Label(MainTab.tasbeeh.title, systemImage: MainTab.tasbeeh.symbol)
+                        .accessibilityIdentifier("tab-tasbeeh")
+                }
+            }
+            .tint(Color(red: 1.0, green: 0.83, blue: 0.56))
+        } else {
+            VStack(spacing: 0) {
+                Group {
+                    if selectedTab == .prayer {
+                        prayerHome
+                    } else {
+                        FeaturePage(tab: selectedTab)
+                    }
+                }
+                .environment(\.colorScheme, .dark)
+
+                MainTabBar(selection: $selectedTab)
+            }
+        }
     }
 
     private var prayerHome: some View {
@@ -98,9 +143,9 @@ struct ContentView: View {
     private var formattedDate: String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: appLanguage)
         formatter.timeZone = zakhoTimeZone
-        formatter.dateFormat = "EEEE, MMMM d"
+        formatter.dateFormat = appLanguage == "ar" ? "EEEE، d MMMM" : "EEEE, MMMM d"
         return formatter.string(from: Date())
     }
 
@@ -108,10 +153,10 @@ struct ContentView: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zakhoTimeZone
         switch calendar.component(.hour, from: Date()) {
-        case 5..<12: return "Good morning"
-        case 12..<17: return "Good afternoon"
-        case 17..<21: return "Good evening"
-        default: return "Good night"
+        case 5..<12: return AppLanguage.text(english: "Good morning", arabic: "صباح الخير")
+        case 12..<17: return AppLanguage.text(english: "Good afternoon", arabic: "نهارك سعيد")
+        case 17..<21: return AppLanguage.text(english: "Good evening", arabic: "مساء الخير")
+        default: return AppLanguage.text(english: "Good night", arabic: "ليلة سعيدة")
         }
     }
 
@@ -154,6 +199,7 @@ struct ContentView: View {
                     .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
             .accessibilityLabel("Open prayer and scene settings")
+            .accessibilityIdentifier("open-settings")
         }
         .padding(.top, 4)
     }
@@ -205,7 +251,7 @@ struct ContentView: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(viewModel.nextPrayerName)
+                    Text(AppLanguage.prayerName(viewModel.nextPrayerName))
                         .font(.system(size: 48, weight: .semibold, design: .rounded))
                         .minimumScaleFactor(0.76)
                         .lineLimit(1)
@@ -220,7 +266,7 @@ struct ContentView: View {
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .tracking(1.4)
                         .foregroundStyle(.white.opacity(0.62))
-                    Text(viewModel.countdown)
+                    Text(AppLanguage.countdown(viewModel.countdown))
                         .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
                         .minimumScaleFactor(0.8)
@@ -278,7 +324,7 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                 } else {
-                    Text(viewModel.weatherErrorMessage ?? "Estimate unavailable · tap refresh")
+                    Text(AppLanguage.localizedDynamic(viewModel.weatherErrorMessage ?? "Estimate unavailable · tap refresh"))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(2)
@@ -333,17 +379,17 @@ struct ContentView: View {
     }
 
     private func weatherTimeStatus(_ weather: WeatherSnapshot) -> String {
-        let validTime = weather.modelValidAt.map { localTime($0) } ?? "time unavailable"
+        let validTime = weather.modelValidAt.map { localTime($0) } ?? AppLanguage.text(english: "time unavailable", arabic: "الوقت غير متاح")
         let fetchedTime = localTime(weather.lastUpdated)
         if viewModel.isWeatherStale {
-            return "STALE · valid \(validTime) · last success \(fetchedTime)"
+            return AppLanguage.text(english: "STALE · valid \(validTime) · last success \(fetchedTime)", arabic: "قراءة قديمة · صالحة عند \(validTime) · آخر تحديث ناجح \(fetchedTime)")
         }
-        return "Valid \(validTime) · updated \(fetchedTime)"
+        return AppLanguage.text(english: "Valid \(validTime) · updated \(fetchedTime)", arabic: "صالحة عند \(validTime) · حُدّثت \(fetchedTime)")
     }
 
     private func localTime(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.locale = Locale(identifier: appLanguage)
         formatter.timeZone = zakhoTimeZone
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)
@@ -375,7 +421,7 @@ struct ContentView: View {
                 .padding(.vertical, 12)
             } else if viewModel.prayers.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(viewModel.errorMessage ?? "Prayer times are temporarily unavailable.")
+                    Text(AppLanguage.localizedDynamic(viewModel.errorMessage ?? "Prayer times are temporarily unavailable."))
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.78))
                     Button("Try again") { Task { await viewModel.refresh() } }

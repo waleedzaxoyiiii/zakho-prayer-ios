@@ -22,7 +22,7 @@ struct PrayerRow: View {
                 .foregroundStyle(isNext ? Color(red: 1.0, green: 0.80, blue: 0.51) : .white.opacity(0.64))
                 .frame(width: 21)
 
-            Text(prayer.name)
+            Text(AppLanguage.prayerName(prayer.name))
                 .font(.system(size: 16, weight: isNext ? .semibold : .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.84))
 
@@ -51,7 +51,7 @@ struct PrayerRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(prayer.name), \(displayTime)\(isNext ? ", next prayer" : "")")
+        .accessibilityLabel("\(AppLanguage.prayerName(prayer.name)), \(displayTime)\(isNext ? AppLanguage.text(english: ", next prayer", arabic: ", الصلاة التالية") : "")")
         .accessibilityIdentifier("prayer-row-\(prayer.name)")
     }
 }

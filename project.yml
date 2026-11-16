@@ -2,9 +2,14 @@ name: ZakhoPrayer
 options:
   bundleIdPrefix: com.waleedzaxoy
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "18.0"
   createIntermediateGroups: true
   groupSortPosition: top
+
+packages:
+  Theseus:
+    url: https://github.com/valzevul/Theseus
+    from: 1.1.0
 
 targets:
   ZakhoPrayer:
@@ -15,16 +20,19 @@ targets:
         excludes:
           - WidgetExtension/**
       - path: Assets.xcassets
+      - path: Localizations
     dependencies:
       - target: ZakhoPrayerWidgetExtension
         embed: true
+      - package: Theseus
+        product: Theseus
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
-        CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "1.0"
-        INFOPLIST_KEY_CFBundleVersion: "1"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "1.1.0"
+        INFOPLIST_KEY_CFBundleVersion: "2"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.0"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
@@ -35,7 +43,7 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Location is used only while the live Qibla compass is enabled to calibrate true north. The app does not store or send it."
         ASSETCATALOG_COMPILER_APPICON_NAME: ZakhoPrayerAppIcon
         SWIFT_VERSION: "5.0"
-        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         CODE_SIGN_STYLE: Automatic
@@ -50,13 +58,14 @@ targets:
       - path: Sources/Shared
       - path: Sources/WeatherService.swift
       - path: Assets.xcassets
+      - path: Localizations
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
-        CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "1.0"
-        INFOPLIST_KEY_CFBundleVersion: "1"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "1.1.0"
+        INFOPLIST_KEY_CFBundleVersion: "2"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.0"
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
         GENERATE_INFOPLIST_FILE: YES
@@ -64,7 +73,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         PROVISIONING_PROFILE_SPECIFIER: "$(ZAKHO_WIDGET_PROFILE_NAME)"
         SWIFT_VERSION: "5.0"
-        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
@@ -79,6 +88,8 @@ targets:
     platform: iOS
     sources:
       - path: Tests
+        excludes:
+          - Unit/**
     dependencies:
       - target: ZakhoPrayer
     settings:
@@ -86,9 +97,26 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.uitests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
-        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
         TARGETED_DEVICE_FAMILY: "1"
         TEST_TARGET_NAME: ZakhoPrayer
+
+  ZakhoPrayerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Unit
+    dependencies:
+      - target: ZakhoPrayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ZakhoPrayer.app/ZakhoPrayer"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:
   ZakhoPrayer:
@@ -104,3 +132,11 @@ schemes:
     test:
       targets:
         - ZakhoPrayerUITests
+  ZakhoPrayerTests:
+    build:
+      targets:
+        ZakhoPrayer: all
+        ZakhoPrayerTests: [test]
+    test:
+      targets:
+        - ZakhoPrayerTests

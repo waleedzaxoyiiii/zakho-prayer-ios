@@ -6,6 +6,7 @@ final class ZakhoPrayerUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app.launch()
+        selectLanguage("en")
     }
 
     func testFullScreenAndLiveClockFormat() throws {
@@ -137,7 +138,12 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["tab-qibla"].tap()
         XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
         app.buttons["tab-tasbeeh"].tap()
+        let backToList = app.buttons["tasbeeh-back-to-list"]
+        if backToList.waitForExistence(timeout: 3) { backToList.tap() }
         XCTAssertTrue(app.staticTexts["Tasbeeh"].waitForExistence(timeout: 5))
+        let subhanAllah = app.buttons["tasbeeh-select-subhanallah"]
+        XCTAssertTrue(subhanAllah.waitForExistence(timeout: 5))
+        subhanAllah.tap()
         let count = app.staticTexts["tasbeeh-count"]
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         let oldCount = Int(count.label) ?? 0
@@ -145,6 +151,98 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertEqual(Int(count.label), oldCount + 1)
         app.buttons["tab-prayer"].tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5))
+    }
+
+    func testEnglishInterfaceKeepsDuaAndTasbeehArabicAndDuasRotate() throws {
+        app.buttons["tab-duas"].tap()
+        let arabicDua = app.staticTexts["daily-dua-arabic"]
+        XCTAssertTrue(arabicDua.waitForExistence(timeout: 10))
+        XCTAssertNotNil(arabicDua.label.range(of: "[\\u0600-\\u06FF]", options: .regularExpression))
+
+        XCTAssertTrue(app.staticTexts["daily-dua-translation"].exists)
+        let nextDua = app.buttons["daily-dua-next"]
+        XCTAssertTrue(nextDua.waitForExistence(timeout: 5))
+        let previousDua = arabicDua.label
+        nextDua.tap()
+        expectation(for: NSPredicate(format: "label != %@", previousDua), evaluatedWith: arabicDua)
+        waitForExpectations(timeout: 5)
+        XCTAssertNotEqual(arabicDua.label, previousDua, "Next dua should avoid immediately repeating the prior selection.")
+
+        app.buttons["tab-tasbeeh"].tap()
+        let back = app.buttons["tasbeeh-back-to-list"]
+        if back.waitForExistence(timeout: 3) { back.tap() }
+        XCTAssertTrue(app.buttons["tasbeeh-select-subhanallah"].waitForExistence(timeout: 5))
+        let arabicTasbeeh = app.staticTexts["tasbeeh-arabic-subhanallah"]
+        XCTAssertTrue(arabicTasbeeh.exists, "Arabic dhikr remains visible in the English interface.")
+        XCTAssertTrue(arabicTasbeeh.label.contains("سبحان الله"))
+    }
+
+    func testArabicLanguagePersistsAfterRelaunchAndCanReturnToEnglish() throws {
+        selectLanguage("ar")
+        app.terminate()
+        app.launch()
+
+        let location = app.staticTexts["weather-location"]
+        XCTAssertTrue(location.waitForExistence(timeout: 15))
+        XCTAssertEqual(location.label, "زاخو كردستان")
+
+        selectLanguage("en")
+        XCTAssertEqual(app.staticTexts["weather-location"].label, "Zakho Kurdistan")
+    }
+
+    func testTasbeehCountPersistsAfterAppRelaunch() throws {
+        app.buttons["tab-tasbeeh"].tap()
+        let back = app.buttons["tasbeeh-back-to-list"]
+        if back.waitForExistence(timeout: 3) { back.tap() }
+        app.buttons["tasbeeh-select-subhanallah"].tap()
+
+        let count = app.staticTexts["tasbeeh-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        let previousCount = Int(count.label) ?? 0
+        app.buttons["increase-tasbeeh-count"].tap()
+        XCTAssertEqual(Int(count.label), previousCount + 1)
+
+        app.terminate()
+        app.launch()
+        app.buttons["tab-tasbeeh"].tap()
+        let persistedCount = app.staticTexts["tasbeeh-count"]
+        XCTAssertTrue(persistedCount.waitForExistence(timeout: 5))
+        XCTAssertEqual(Int(persistedCount.label), previousCount + 1, "The selected remembrance count survives relaunch.")
+    }
+
+    func testWidgetAppearanceOptionsAreAvailableInSettings() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        let settings = app.buttons["open-settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
+        settings.tap()
+
+        let circularLayoutPicker = app.descendants(matching: .any)
+            .matching(identifier: "widget-circular-layout-picker").firstMatch
+        for _ in 0..<10 where !circularLayoutPicker.isHittable { app.swipeUp() }
+        XCTAssertTrue(circularLayoutPicker.waitForExistence(timeout: 5))
+        let rectangularLayoutPicker = app.descendants(matching: .any)
+            .matching(identifier: "widget-rectangular-layout-picker").firstMatch
+        for _ in 0..<10 where !rectangularLayoutPicker.isHittable { app.swipeUp() }
+        XCTAssertTrue(rectangularLayoutPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(circularLayoutPicker.isHittable)
+        XCTAssertTrue(rectangularLayoutPicker.isHittable)
+        app.buttons["settings-done"].tap()
+    }
+
+    private func selectLanguage(_ code: String) {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        let settings = app.buttons["open-settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
+        settings.tap()
+        let option = app.descendants(matching: .any)
+            .matching(identifier: "language-option-\(code)").firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 10), "Missing language option: \(code)")
+        option.tap()
+        app.buttons["settings-done"].tap()
     }
 
     private func setClock24Hour(_ enabled: Bool) {

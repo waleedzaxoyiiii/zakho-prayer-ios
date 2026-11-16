@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     name: Build Zakho Prayer
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 35
 
     steps:
@@ -45,9 +45,18 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
+          assert 'MARKETING_VERSION: "1.1.0"' in project and 'CURRENT_PROJECT_VERSION: "2"' in project
+
+          import re
+          def localized_keys(path):
+              text = Path(path).read_text()
+              return set(re.findall(r'^"((?:\\.|[^"\\])*)"\s*=', text, re.MULTILINE))
+          english = localized_keys("Localizations/en.lproj/Localizable.strings")
+          arabic = localized_keys("Localizations/ar.lproj/Localizable.strings")
+          assert english and english == arabic, "English and Arabic localization keys differ"
 
           widgets = Path("Sources/WidgetExtension/PrayerWidgets.swift").read_text()
-          for required in ("ZakhoWeatherWidget()", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
+          for required in ("ZakhoPrayerWidget()", "ZakhoPrayerScheduleWidget()", "ZakhoPrayerCountdownWidget()", "ZakhoWeatherWidget()", ".systemSmall", ".systemMedium", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
               assert required in widgets, f"Widget implementation is missing {required}"
           print("App Group, shared source membership, and Home/Lock Screen families are configured.")
           PY
@@ -125,6 +134,17 @@ jobs:
             -resultBundlePath build/simulator-validation/ZakhoPrayerUITests.xcresult \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Test solar, lunar, and weather effects
+        run: |
+          xcodebuild test \
+            -project ZakhoPrayer.xcodeproj \
+            -scheme ZakhoPrayerTests \
+            -destination "platform=iOS Simulator,id=$DEVICE_13_ID" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath build/SkyModelTestDerivedData \
+            -resultBundlePath build/simulator-validation/ZakhoPrayerTests.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: Export UI-test screenshots
         if: always()
         run: |
@@ -162,8 +182,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 1' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.0' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 2' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 2' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.0' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.0' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -216,8 +236,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "1" and app.get("CFBundleShortVersionString") == "1.0", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "1" and widget.get("CFBundleShortVersionString") == "1.0", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "2" and app.get("CFBundleShortVersionString") == "1.1.0", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "2" and widget.get("CFBundleShortVersionString") == "1.1.0", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"

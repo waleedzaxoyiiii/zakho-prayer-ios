@@ -9,6 +9,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
+    @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage("widget.lock-screen.circular-layout", store: UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)) private var widgetCircularPrayerLayout = "progress"
+    @AppStorage("widget.lock-screen.rectangular-layout", store: UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)) private var widgetRectangularPrayerLayout = "next"
     @AppStorage("prayer.method") private var calculationMethod = 3
     @AppStorage("prayer.school") private var asrSchool = 0
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
@@ -27,6 +30,15 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Language") {
+                    Picker("App language", selection: $appLanguage) {
+                        Text("English").tag("en").accessibilityIdentifier("language-option-en")
+                        Text("العربية").tag("ar").accessibilityIdentifier("language-option-ar")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("app-language-picker")
+                }
+
                 prayerNotificationsSection
 
                 Section("Prayer calculations") {
@@ -95,10 +107,25 @@ struct SettingsView: View {
                 }
 
                 Section("Widgets") {
-                    Label("Prayer and weather: small, medium, and large", systemImage: "square.grid.2x2")
+                    Label("Prayer widgets: Next, Schedule, and Countdown", systemImage: "square.grid.2x2")
+                    Label("Home Screen: choose a layout in small, medium, or large", systemImage: "rectangle.grid.2x2")
                     Label("Weather widget includes an hourly forecast", systemImage: "cloud.sun.fill")
-                    Label("Lock Screen: inline, circular, and rectangular", systemImage: "lock.square")
-                    Text("Open the app once to load data. Add Zakho Prayer or Zakho Weather by touching and holding the Home or Lock Screen. iOS schedules widget refreshes and can defer them; widgets keep the last successful weather reading and its original time if offline.")
+                    Label("Lock Screen: inline, circular, and rectangular layouts", systemImage: "lock.square")
+                    Picker("Next Prayer — circular", selection: $widgetCircularPrayerLayout) {
+                        Text("Progress ring").tag("progress")
+                        Text("Prayer time").tag("time")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("widget-circular-layout-picker")
+
+                    Picker("Next Prayer — rectangular", selection: $widgetRectangularPrayerLayout) {
+                        Text("Next prayer").tag("next")
+                        Text("Prayer schedule").tag("schedule")
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("widget-rectangular-layout-picker")
+
+                    Text("Open the app once to load data. Add Zakho Prayer — Next, Zakho Prayer Schedule, Zakho Prayer Countdown, or Zakho Weather from the widget gallery. iOS may defer refreshes; widgets keep the last successful weather reading and its original time if offline.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -162,6 +189,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .tint(Color(red: 1.0, green: 0.82, blue: 0.59))
+                        .accessibilityIdentifier("settings-done")
                 }
             }
         }
@@ -171,8 +199,19 @@ struct SettingsView: View {
             WeatherSourceDetails(weather: viewModel.weather)
         }
         .task {
+            UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(appLanguage, forKey: AppLanguage.preferenceKey)
             await notificationManager.refreshAuthorizationStatus()
             await notificationManager.refreshScheduleIfEnabled()
+        }
+        .onChange(of: appLanguage) { language in
+            UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(language, forKey: AppLanguage.preferenceKey)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        .onChange(of: widgetCircularPrayerLayout) { _ in
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        .onChange(of: widgetRectangularPrayerLayout) { _ in
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -198,7 +237,7 @@ struct SettingsView: View {
                 }
 
             Label {
-                Text(notificationManager.statusDescription)
+                Text(AppLanguage.localizedDynamic(notificationManager.statusDescription))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("notification-permission-status")
@@ -299,9 +338,9 @@ struct SettingsView: View {
     private func offsetStepper(_ title: String, value: Binding<Int>) -> some View {
         Stepper(value: value, in: -30...30, step: 1) {
             HStack {
-                Text(title)
+                Text(AppLanguage.prayerName(title))
                 Spacer()
-                Text(value.wrappedValue == 0 ? "No adjustment" : String(format: "%+d min", value.wrappedValue))
+                Text(value.wrappedValue == 0 ? AppLanguage.localizedDynamic("No adjustment") : AppLanguage.text(english: String(format: "%+d min", value.wrappedValue), arabic: "\(value.wrappedValue) دقيقة"))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -329,7 +368,7 @@ private struct PrayerReminderPreferenceRow: View {
         DisclosureGroup {
             Picker("Reminder timing", selection: $modeValue) {
                 ForEach(PrayerReminderMode.allCases) { mode in
-                    Text(mode.title).tag(mode.rawValue)
+                    Text(AppLanguage.localizedDynamic(mode.title)).tag(mode.rawValue)
                 }
             }
             .pickerStyle(.menu)
@@ -348,7 +387,7 @@ private struct PrayerReminderPreferenceRow: View {
                 .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
         } label: {
             HStack {
-                Text(prayerName)
+                Text(AppLanguage.prayerName(prayerName))
                     .fontWeight(.medium)
                 Spacer()
                 Text(summary)
@@ -364,12 +403,14 @@ private struct PrayerReminderPreferenceRow: View {
     }
 
     private var summary: String {
-        guard let mode = PrayerReminderMode(rawValue: modeValue), mode != .off else { return "Off" }
+        guard let mode = PrayerReminderMode(rawValue: modeValue), mode != .off else { return AppLanguage.localizedDynamic("Off") }
+        let sound = soundEnabled ? "Sound" : "Silent"
+        let arabicSound = soundEnabled ? "صوت" : "صامت"
         switch mode {
-        case .off: return "Off"
-        case .at: return "At prayer time · \(soundEnabled ? "Sound" : "Silent")"
-        case .before: return "\(minutes) min before · \(soundEnabled ? "Sound" : "Silent")"
-        case .after: return "\(minutes) min after · \(soundEnabled ? "Sound" : "Silent")"
+        case .off: return AppLanguage.localizedDynamic("Off")
+        case .at: return AppLanguage.text(english: "At prayer time · \(sound)", arabic: "في وقت الصلاة · \(arabicSound)")
+        case .before: return AppLanguage.text(english: "\(minutes) min before · \(sound)", arabic: "قبل الصلاة بـ\(minutes) دقيقة · \(arabicSound)")
+        case .after: return AppLanguage.text(english: "\(minutes) min after · \(sound)", arabic: "بعد الصلاة بـ\(minutes) دقيقة · \(arabicSound)")
         }
     }
 }

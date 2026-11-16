@@ -22,10 +22,10 @@ enum PrayerReminderMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .off: return "Off"
-        case .at: return "At prayer time"
-        case .before: return "Before prayer"
-        case .after: return "After prayer"
+        case .off: return AppLanguage.text(english: "Off", arabic: "متوقف")
+        case .at: return AppLanguage.text(english: "At prayer time", arabic: "في وقت الصلاة")
+        case .before: return AppLanguage.text(english: "Before prayer", arabic: "قبل الصلاة")
+        case .after: return AppLanguage.text(english: "After prayer", arabic: "بعد الصلاة")
         }
     }
 }
@@ -96,8 +96,8 @@ final class PrayerNotificationManager: ObservableObject {
         let allowedDelays = [5, 10, 30, 60, 120]
         let delay = allowedDelays.contains(delaySeconds) ? delaySeconds : 10
         let content = UNMutableNotificationContent()
-        content.title = "Zakho Prayer"
-        content.body = "This is a scheduled test notification. Your iPhone can deliver Zakho Prayer alerts."
+        content.title = AppLanguage.text(english: "Zakho Prayer", arabic: "صلاة زاخو")
+        content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver Zakho Prayer alerts.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـ iPhone تسليم تنبيهات صلاة زاخو.")
         content.threadIdentifier = "prayer-reminders"
         if soundsEnabled && authorizationStatus == .authorized {
             content.sound = .default
@@ -202,7 +202,7 @@ final class PrayerNotificationManager: ObservableObject {
             for plan in selectedPlans {
                 guard revision == scheduleRevision else { return }
                 let content = UNMutableNotificationContent()
-                content.title = "Zakho Prayer"
+                content.title = AppLanguage.text(english: "Zakho Prayer", arabic: "صلاة زاخو")
                 content.body = plan.body
                 content.threadIdentifier = "prayer-reminders"
                 content.userInfo = ["prayer": plan.prayerName]
@@ -361,15 +361,16 @@ private struct ReminderPlan {
 
     var body: String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
         formatter.timeZone = timeZone
         formatter.dateFormat = UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool == false ? "h:mm a" : "HH:mm"
         let time = formatter.string(from: prayerDate)
+        let displayedPrayerName = AppLanguage.prayerName(prayerName)
         switch mode {
         case .off: return ""
-        case .at: return "It is time for \(prayerName) · \(time)"
-        case .before: return "\(prayerName) is in \(minutes) minutes · \(time)"
-        case .after: return "\(prayerName) was \(minutes) minutes ago · \(time)"
+        case .at: return AppLanguage.text(english: "It is time for \(prayerName) · \(time)", arabic: "حان وقت صلاة \(displayedPrayerName) · \(time)")
+        case .before: return AppLanguage.text(english: "\(prayerName) is in \(minutes) minutes · \(time)", arabic: "تبقّى \(minutes) دقيقة على صلاة \(displayedPrayerName) · \(time)")
+        case .after: return AppLanguage.text(english: "\(prayerName) was \(minutes) minutes ago · \(time)", arabic: "مرّت \(minutes) دقيقة على صلاة \(displayedPrayerName) · \(time)")
         }
     }
 }

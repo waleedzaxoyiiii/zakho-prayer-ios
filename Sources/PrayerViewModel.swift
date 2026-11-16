@@ -187,7 +187,7 @@ final class PrayerViewModel: ObservableObject {
     func displayTime(_ time: String, use24HourClock: Bool? = nil) -> String {
         guard let date = dateForTime(time) else { return time }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
         formatter.timeZone = baghdadTimeZone
         let shouldUse24HourClock = use24HourClock ?? (UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true)
         formatter.dateFormat = shouldUse24HourClock ? "HH:mm" : "h:mm a"

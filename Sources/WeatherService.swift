@@ -60,13 +60,13 @@ enum WeatherCondition: Equatable {
 
     var title: String {
         switch self {
-        case .clear: return "Clear skies"
-        case .partlyCloudy: return "Partly cloudy"
-        case .cloudy: return "Cloudy"
-        case .fog: return "Foggy"
-        case .rain: return "Rain"
-        case .snow: return "Snow"
-        case .thunderstorm: return "Thunderstorm"
+        case .clear: return AppLanguage.text(english: "Clear skies", arabic: "سماء صافية")
+        case .partlyCloudy: return AppLanguage.text(english: "Partly cloudy", arabic: "غائم جزئياً")
+        case .cloudy: return AppLanguage.text(english: "Cloudy", arabic: "غائم")
+        case .fog: return AppLanguage.text(english: "Foggy", arabic: "ضباب")
+        case .rain: return AppLanguage.text(english: "Rain", arabic: "مطر")
+        case .snow: return AppLanguage.text(english: "Snow", arabic: "ثلج")
+        case .thunderstorm: return AppLanguage.text(english: "Thunderstorm", arabic: "عاصفة رعدية")
         }
     }
 

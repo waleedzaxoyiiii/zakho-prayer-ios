@@ -10,8 +10,6 @@ struct ZakhoPrayerApp: App {
             ContentView()
                 .environmentObject(viewModel)
                 .environmentObject(notificationManager)
-                .environment(\.locale, Locale(identifier: "en"))
-                .preferredColorScheme(.dark)
         }
     }
 }
