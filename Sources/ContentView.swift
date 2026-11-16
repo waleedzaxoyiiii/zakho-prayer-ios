@@ -9,33 +9,29 @@ struct ContentView: View {
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                BridgeScene()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .ignoresSafeArea()
+        ZStack {
+            Color.black.ignoresSafeArea()
+            BridgeScene()
+                .ignoresSafeArea()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 13) {
-                        header
-                        nextPrayerCard
-                        weatherCard
-                        prayerTimesCard
-                        footer
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 7)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 13) {
+                    header
+                    nextPrayerCard
+                    weatherCard
+                    prayerTimesCard
+                    footer
                 }
-                .refreshable {
-                    await viewModel.refresh()
-                }
-                .frame(width: geometry.size.width, height: geometry.size.height)
+                .padding(.horizontal, 18)
+                .padding(.top, 7)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .refreshable {
+                await viewModel.refresh()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
