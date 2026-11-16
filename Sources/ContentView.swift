@@ -42,8 +42,8 @@ struct ContentView: View {
         .onReceive(minuteTicker) { _ in
             viewModel.tick()
         }
-        .onChange(of: uses24HourClock) { _ in
-            viewModel.tick()
+        .onChange(of: uses24HourClock) { value in
+            viewModel.setClockFormat(value)
         }
         .fullScreenCover(isPresented: $isShowingSettings) {
             SettingsView()

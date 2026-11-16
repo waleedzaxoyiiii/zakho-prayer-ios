@@ -39,8 +39,8 @@ struct SettingsView: View {
 
                     Toggle("Use 24-hour clock", isOn: $uses24HourClock)
                         .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
-                        .onChange(of: uses24HourClock) { _ in
-                            viewModel.syncSettings()
+                        .onChange(of: uses24HourClock) { value in
+                            viewModel.setClockFormat(value)
                         }
                 }
 

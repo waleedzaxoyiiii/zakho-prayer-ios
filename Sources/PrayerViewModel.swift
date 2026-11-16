@@ -113,6 +113,12 @@ final class PrayerViewModel: ObservableObject {
         }
     }
 
+    func setClockFormat(_ uses24HourClock: Bool) {
+        UserDefaults.standard.set(uses24HourClock, forKey: "prayer.24Hour")
+        syncSettings()
+        updateCountdown()
+    }
+
     func syncSettings() {
         SharedWidgetPrayerSettingsStore.save(SharedWidgetPrayerSettings(
             calculationMethod: UserDefaults.standard.object(forKey: "prayer.method") as? Int ?? 3,

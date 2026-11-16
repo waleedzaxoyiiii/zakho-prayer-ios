@@ -18,13 +18,13 @@ final class ZakhoPrayerUITests: XCTestCase {
         capture("01-full-screen-startup")
 
         let nextTime = app.staticTexts["next-prayer-time"]
-        let hasLiveTime = NSPredicate(format: "label MATCHES %@", "[0-9]{1,2}:[0-9]{2}( [AP]M)?")
+        let hasLiveTime = NSPredicate(format: "label MATCHES %@", "[0-9]{1,2}:[0-9]{2}(\\s*[AP]M)?")
         expectation(for: hasLiveTime, evaluatedWith: nextTime)
         waitForExpectations(timeout: 55)
 
         setClock24Hour(false)
         XCTAssertTrue(nextTime.waitForExistence(timeout: 10))
-        XCTAssertNotNil(nextTime.label.range(of: "[0-9]{1,2}:[0-9]{2} [AP]M", options: .regularExpression))
+        XCTAssertNotNil(nextTime.label.range(of: "[0-9]{1,2}:[0-9]{2}\\s*[AP]M", options: .regularExpression), "Next prayer did not switch to 12-hour time: \(nextTime.label)")
         assertPrayerRows(use24Hour: false)
         home.swipeDown()
         capture("02-twelve-hour-home")
@@ -58,7 +58,7 @@ final class ZakhoPrayerUITests: XCTestCase {
             let row = app.descendants(matching: .any).matching(identifier: "prayer-row-\(name)").firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing live prayer row: \(name)")
             if !row.isHittable { home.swipeUp() }
-            let containsAMPM = row.label.contains(" AM") || row.label.contains(" PM")
+            let containsAMPM = row.label.range(of: "[0-9]{1,2}:[0-9]{2}\\s*[AP]M", options: .regularExpression) != nil
             XCTAssertEqual(containsAMPM, !use24Hour, "Clock-format mismatch for \(name): \(row.label)")
         }
     }
