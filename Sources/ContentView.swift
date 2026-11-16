@@ -55,7 +55,7 @@ struct ContentView: View {
                 .ignoresSafeArea()
 
             if isImmersive || selectedTab != .prayer {
-                BridgeScene()
+                BridgeScene(isVisible: isImmersive || (!isShowingSettings && !isShowingWeatherDetails))
                     .ignoresSafeArea()
             }
 
@@ -186,7 +186,7 @@ struct ContentView: View {
             await viewModel.refresh()
         }
         .background {
-            BridgeScene()
+            BridgeScene(isVisible: selectedTab == .prayer && !isImmersive && !isShowingSettings && !isShowingWeatherDetails)
                 .ignoresSafeArea()
         }
         .accessibilityIdentifier("prayer-home-screen")
@@ -261,11 +261,18 @@ struct ContentView: View {
             HStack {
                 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("-sky-preview-immersive") {
-                    Text("SIMULATOR PREVIEW · NOT LIVE")
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .padding(8)
-                        .background(.black.opacity(0.55), in: Capsule())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SIMULATOR PREVIEW · NOT LIVE")
+                            .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                        Text(SkyPreviewConfiguration(arguments: ProcessInfo.processInfo.arguments).label ?? "TEST CONDITION")
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(.black.opacity(0.62), in: Capsule())
                 }
                 #endif
                 Spacer()

@@ -16,6 +16,17 @@ final class LiveSkyModelTests: XCTestCase {
         }
     }
 
+    func testOriginalBridgeAssetsFollowTimeAndActualWeather() {
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .clear, solarElevationDegrees: 32), "BridgeDay")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .clear, solarElevationDegrees: 3), "BridgeDawn")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .clear, solarElevationDegrees: -12), "BridgeNight")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .cloudy, solarElevationDegrees: 32), "BridgeDay")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .rain, solarElevationDegrees: 32), "BridgeRain")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .thunderstorm, solarElevationDegrees: -12), "BridgeRain")
+        XCTAssertEqual(SkyBackgroundAsset.name(condition: .snow, solarElevationDegrees: -12), "BridgeNight")
+        XCTAssertEqual(Set(SkyBackgroundAsset.allCases.map(\.rawValue)), Set(["BridgeDay", "BridgeDawn", "BridgeNight", "BridgeRain"]))
+    }
+
     func testOfflineMoonPhaseFallbackTracksTheLunarCycle() {
         let lunation = MoonPhase.synodicMonthDays * 86_400
         let newMoon = MoonPhase.estimated(at: MoonPhase.referenceNewMoon)

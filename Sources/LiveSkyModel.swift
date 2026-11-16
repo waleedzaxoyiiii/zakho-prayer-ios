@@ -68,6 +68,26 @@ enum SolarPositionCalculator {
     }
 }
 
+enum SkyBackgroundAsset: String, CaseIterable {
+    case day = "BridgeDay"
+    case dawn = "BridgeDawn"
+    case night = "BridgeNight"
+    case rain = "BridgeRain"
+
+    static func name(condition: WeatherCondition?, solarElevationDegrees: Double) -> String {
+        if condition == .rain || condition == .thunderstorm {
+            return Self.rain.rawValue
+        }
+        if solarElevationDegrees < -6 {
+            return Self.night.rawValue
+        }
+        if solarElevationDegrees < 9 {
+            return Self.dawn.rawValue
+        }
+        return Self.day.rawValue
+    }
+}
+
 struct MoonPhase: Equatable {
     let cycleProgress: Double
     let illuminatedFraction: Double
