@@ -570,6 +570,7 @@ private struct LightningFlash: View {
             longQuietRange: 35...210
         )
         let strength: Double = {
+            if forcePreview { return intensity * 0.72 }
             guard let event else { return 0 }
             if event.progress < 0.20 { return intensity * 0.62 }
             if (0.38...0.56).contains(event.progress) { return intensity * 0.42 }
@@ -579,9 +580,9 @@ private struct LightningFlash: View {
         ZStack {
             Color.white.opacity(strength * 0.13)
             Canvas { context, size in
-                guard let event else { return }
-                let x = size.width * CGFloat(0.40 + event.random(2) * 0.42)
-                let y = size.height * CGFloat(0.10 + event.random(3) * 0.10)
+                guard event != nil || forcePreview else { return }
+                let x = size.width * CGFloat(0.40 + (event?.random(2) ?? 0.45) * 0.42)
+                let y = size.height * CGFloat(0.10 + (event?.random(3) ?? 0.35) * 0.10)
                 var bolt = Path()
                 bolt.move(to: CGPoint(x: x, y: y))
                 bolt.addLine(to: CGPoint(x: x - size.width * 0.035, y: y + size.height * 0.09))
