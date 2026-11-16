@@ -155,10 +155,11 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["Open prayer and scene settings"].tap()
         let toggle = app.switches["clock-format-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        for _ in 0..<5 where !toggle.isHittable {
+        for _ in 0..<5 where toggle.frame.maxY > app.frame.maxY - 100 {
             app.swipeUp()
         }
         XCTAssertTrue(toggle.isHittable, "Scroll settings until the clock control is visible.")
+        XCTAssertLessThan(toggle.frame.maxY, app.frame.maxY - 80, "Keep the clock control fully inside the visible settings area.")
         if (toggle.value as? String == "1") != enabled {
             // SwiftUI exposes the full Form row as the switch's frame. Its
             // center is label text; target the actual trailing switch control.
