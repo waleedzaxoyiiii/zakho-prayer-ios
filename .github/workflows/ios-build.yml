@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.0"' in project and 'CURRENT_PROJECT_VERSION: "2"' in project
+          assert 'MARKETING_VERSION: "1.1.1"' in project and 'CURRENT_PROJECT_VERSION: "3"' in project
 
           import re
           def localized_keys(path):
@@ -182,8 +182,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 2' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 2' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.0' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.0' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 3' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 3' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.1' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.1' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -236,8 +236,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "2" and app.get("CFBundleShortVersionString") == "1.1.0", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "2" and widget.get("CFBundleShortVersionString") == "1.1.0", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "3" and app.get("CFBundleShortVersionString") == "1.1.1", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "3" and widget.get("CFBundleShortVersionString") == "1.1.1", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"

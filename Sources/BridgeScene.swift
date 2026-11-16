@@ -292,9 +292,8 @@ private struct MovingMoon: View {
     var body: some View {
         let hour = localHour(at: date)
         let transitHour = (12 + phase.cycleProgress * 24).truncatingRemainder(dividingBy: 24)
-        var hourAngle = hour - transitHour
-        if hourAngle > 12 { hourAngle -= 24 }
-        if hourAngle < -12 { hourAngle += 24 }
+        let rawHourAngle = hour - transitHour
+        let hourAngle = rawHourAngle > 12 ? rawHourAngle - 24 : rawHourAngle < -12 ? rawHourAngle + 24 : rawHourAngle
         let x = size.width * CGFloat(SkyMath.clamp(0.5 + hourAngle / 24 * 0.82, 0.12, 0.88))
         let y = size.height * CGFloat(0.18 + abs(hourAngle) / 12 * 0.14)
 
