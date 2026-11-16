@@ -57,7 +57,7 @@ struct BridgeScene: View {
             && !isWet
             && weather?.condition != .some(.fog)
 
-        ZStack {
+        return ZStack {
             Image(backgroundName)
                 .resizable()
                 .scaledToFill()
