@@ -55,6 +55,32 @@ final class ZakhoPrayerUITests: XCTestCase {
                 .matching(identifier: "prayer-reminder-row-\(name)").firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing notification controls for \(name).")
         }
+
+        notifications.tap()
+        let appAllowButton = app.alerts.buttons["Allow"]
+        if appAllowButton.waitForExistence(timeout: 5) {
+            appAllowButton.tap()
+        } else {
+            let springboardAllowButton = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+            if springboardAllowButton.waitForExistence(timeout: 5) {
+                springboardAllowButton.tap()
+            }
+        }
+
+        let scheduledCount = app.staticTexts["scheduled-reminder-count"]
+        XCTAssertTrue(scheduledCount.waitForExistence(timeout: 10))
+        expectation(
+            for: NSPredicate(format: "label MATCHES %@", "[1-9][0-9]* upcoming reminders queued"),
+            evaluatedWith: scheduledCount
+        )
+        waitForExpectations(timeout: 45)
+
+        notifications.tap()
+        expectation(
+            for: NSPredicate(format: "label == %@", "0 upcoming reminders queued"),
+            evaluatedWith: scheduledCount
+        )
+        waitForExpectations(timeout: 10)
         app.buttons["Done"].tap()
     }
 
