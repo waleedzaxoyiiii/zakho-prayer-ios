@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
     @AppStorage("scene.animation") private var sceneAnimationEnabled = true
     @AppStorage("prayer.notifications.enabled") private var remindersEnabled = false
+    @AppStorage("prayer.testNotificationDelaySeconds") private var testNotificationDelaySeconds = 10
     @AppStorage("prayer.offset.Fajr") private var fajrOffset = 0
     @AppStorage("prayer.offset.Dhuhr") private var dhuhrOffset = 0
     @AppStorage("prayer.offset.Asr") private var asrOffset = 0
@@ -187,7 +188,7 @@ struct SettingsView: View {
                                 await notificationManager.refreshScheduleFromStoredPreferences()
                             } else {
                                 remindersEnabled = false
-                                await notificationManager.refreshScheduleFromStoredPreferences()
+                                await notificationManager.refreshAuthorizationStatus()
                             }
                         } else {
                             await notificationManager.refreshScheduleFromStoredPreferences()
@@ -204,6 +205,27 @@ struct SettingsView: View {
                 Image(systemName: statusSymbol)
                     .foregroundStyle(statusColor)
             }
+
+            Button {
+                Task { await notificationManager.scheduleTestNotification(after: testNotificationDelaySeconds) }
+            } label: {
+                Label("Schedule test notification", systemImage: "bell.badge")
+            }
+            .accessibilityIdentifier("schedule-test-notification")
+
+            Picker("Test alert delay", selection: $testNotificationDelaySeconds) {
+                Text("5 seconds").tag(5)
+                Text("10 seconds").tag(10)
+                Text("30 seconds").tag(30)
+                Text("1 minute").tag(60)
+                Text("2 minutes").tag(120)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("test-notification-delay")
+
+            Text("The default is 10 seconds. After scheduling, you can lock the screen or close the app; iOS delivers this one-shot alert independently of the prayer schedule.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             if notificationManager.permissionIsDenied || notificationManager.systemSettingsNeedAttention {
                 Button {

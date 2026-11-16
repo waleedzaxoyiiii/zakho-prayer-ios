@@ -90,6 +90,42 @@ final class PrayerNotificationManager: ObservableObject {
         return hasSchedulingAuthorization
     }
 
+    func scheduleTestNotification(after delaySeconds: Int) async {
+        guard await requestAuthorizationIfNeeded() else { return }
+
+        let allowedDelays = [5, 10, 30, 60, 120]
+        let delay = allowedDelays.contains(delaySeconds) ? delaySeconds : 10
+        let content = UNMutableNotificationContent()
+        content.title = "Zakho Prayer"
+        content.body = "This is a scheduled test notification. Your iPhone can deliver Zakho Prayer alerts."
+        content.threadIdentifier = "prayer-reminders"
+        if soundsEnabled && authorizationStatus == .authorized {
+            content.sound = .default
+        }
+
+        let request = UNNotificationRequest(
+            identifier: "zakho.prayer.test.notification",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(delay), repeats: false)
+        )
+        do {
+            try await notificationCenter.add(request)
+            let delayText = delay < 60 ? "\(delay) seconds" : "\(delay / 60) minute\(delay == 60 ? "" : "s")"
+            if authorizationStatus == .provisional {
+                statusDescription = "Test notification scheduled for \(delayText). Provisional permission delivers quietly, without a banner or sound."
+            } else if !alertsEnabled {
+                statusDescription = "Test notification scheduled for \(delayText), but alerts are disabled in iPhone Settings."
+            } else if !soundsEnabled {
+                statusDescription = "Test notification scheduled for \(delayText). Sounds are disabled in iPhone Settings."
+            } else {
+                statusDescription = "Test notification scheduled for \(delayText). You can lock the screen or close the app."
+            }
+            await updateScheduledCount()
+        } catch {
+            statusDescription = "Could not send the test notification. Check iPhone notification settings."
+        }
+    }
+
     func scheduleAfterSettingsChange() {
         scheduleRevision += 1
         let revision = scheduleRevision
@@ -104,7 +140,7 @@ final class PrayerNotificationManager: ObservableObject {
         guard UserDefaults.standard.bool(forKey: "prayer.notifications.enabled") else {
             await refreshAuthorizationStatus()
             await removePrayerRequests()
-            statusDescription = "Prayer reminders are off. Choose your preferences, then enable them when ready."
+            updateDisabledStatusDescription()
             return
         }
         await refreshScheduleFromStoredPreferences()
@@ -114,8 +150,9 @@ final class PrayerNotificationManager: ObservableObject {
         scheduleRevision += 1
         let revision = scheduleRevision
         guard UserDefaults.standard.bool(forKey: "prayer.notifications.enabled") else {
+            await refreshAuthorizationStatus()
             await removePrayerRequests()
-            statusDescription = "Prayer reminders are off."
+            updateDisabledStatusDescription()
             return
         }
 
@@ -267,6 +304,19 @@ final class PrayerNotificationManager: ObservableObject {
         let identifiers = requests.filter { $0.identifier.hasPrefix(Self.identifierPrefix) }.map(\.identifier)
         notificationCenter.removePendingNotificationRequests(withIdentifiers: identifiers)
         scheduledCount = 0
+    }
+
+    private func updateDisabledStatusDescription() {
+        switch authorizationStatus {
+        case .notDetermined:
+            statusDescription = "iOS will ask for permission when you enable prayer reminders."
+        case .denied:
+            statusDescription = "Notifications are off in iPhone Settings. Reminders are paused until you allow them."
+        case .provisional:
+            statusDescription = "Prayer reminders are off. iOS provisional permission delivers quietly when enabled."
+        default:
+            statusDescription = "Prayer reminders are off. Choose your preferences, then enable them when ready."
+        }
     }
 
     private func updateStatusDescription() {

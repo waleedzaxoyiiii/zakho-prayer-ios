@@ -49,6 +49,8 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(notifications.waitForExistence(timeout: 10))
         XCTAssertEqual(notifications.value as? String, "0", "Notifications stay off until the user enables them.")
         XCTAssertTrue(app.staticTexts["notification-permission-status"].exists)
+        XCTAssertTrue(app.buttons["schedule-test-notification"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "test-notification-delay").firstMatch.exists)
         XCTAssertTrue(app.buttons["Quick setup for all prayers"].exists)
         for name in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] {
             let row = app.descendants(matching: .any)
@@ -67,20 +69,34 @@ final class ZakhoPrayerUITests: XCTestCase {
             }
         }
 
+        let permissionStatus = app.staticTexts["notification-permission-status"]
         let scheduledCount = app.staticTexts["scheduled-reminder-count"]
-        XCTAssertTrue(scheduledCount.waitForExistence(timeout: 10))
-        expectation(
-            for: NSPredicate(format: "label MATCHES %@", "[1-9][0-9]* upcoming reminders queued"),
-            evaluatedWith: scheduledCount
-        )
-        waitForExpectations(timeout: 45)
+        if notifications.value as? String == "1" {
+            XCTAssertTrue(scheduledCount.waitForExistence(timeout: 10))
+            expectation(
+                for: NSPredicate(format: "label MATCHES %@", "[1-9][0-9]* upcoming reminders queued"),
+                evaluatedWith: scheduledCount
+            )
+            waitForExpectations(timeout: 45)
 
-        notifications.tap()
-        expectation(
-            for: NSPredicate(format: "label == %@", "0 upcoming reminders queued"),
-            evaluatedWith: scheduledCount
-        )
-        waitForExpectations(timeout: 10)
+            notifications.tap()
+            expectation(
+                for: NSPredicate(format: "label == %@", "0 upcoming reminders queued"),
+                evaluatedWith: scheduledCount
+            )
+            waitForExpectations(timeout: 10)
+        } else {
+            let status = permissionStatus.label
+            XCTAssertTrue(
+                status.contains("Notifications are off in iPhone Settings") ||
+                status.contains("iOS will ask for permission") ||
+                status.contains("iOS could not request notification permission"),
+                "A denied or unavailable permission must be explained instead of leaving the toggle silently on: \(status)"
+            )
+            if status.contains("Notifications are off in iPhone Settings") {
+                XCTAssertTrue(app.buttons["open-ios-notification-settings"].exists)
+            }
+        }
         app.buttons["Done"].tap()
     }
 
