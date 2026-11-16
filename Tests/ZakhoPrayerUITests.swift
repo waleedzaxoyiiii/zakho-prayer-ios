@@ -37,10 +37,33 @@ final class ZakhoPrayerUITests: XCTestCase {
         capture("03-twenty-four-hour-home")
     }
 
+    func testPrayerNotificationSettingsArePerPrayerAndOffUntilEnabled() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        for _ in 0..<3 where !app.buttons["Open prayer and scene settings"].isHittable {
+            home.swipeDown()
+        }
+        app.buttons["Open prayer and scene settings"].tap()
+
+        let notifications = app.switches["prayer-notifications-toggle"]
+        XCTAssertTrue(notifications.waitForExistence(timeout: 10))
+        XCTAssertEqual(notifications.value as? String, "0", "Notifications stay off until the user enables them.")
+        XCTAssertTrue(app.staticTexts["notification-permission-status"].exists)
+        XCTAssertTrue(app.buttons["Quick setup for all prayers"].exists)
+        for name in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] {
+            let row = app.descendants(matching: .any)
+                .matching(identifier: "prayer-reminder-row-\(name)").firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing notification controls for \(name).")
+        }
+        app.buttons["Done"].tap()
+    }
+
     func testWeatherSourceImmersiveModeAndFeatureNavigation() throws {
         let home = app.scrollViews["prayer-home-screen"]
         XCTAssertTrue(home.waitForExistence(timeout: 15))
-        XCTAssertEqual(app.staticTexts["weather-location"].label, "Zakho Kurdistan")
+        let weatherLocation = app.staticTexts["weather-location"]
+        XCTAssertTrue(weatherLocation.waitForExistence(timeout: 15))
+        XCTAssertEqual(weatherLocation.label, "Zakho Kurdistan")
 
         let weatherSource = app.staticTexts["weather-data-source"]
         XCTAssertTrue(weatherSource.waitForExistence(timeout: 55), "Current weather should load from the verified Open-Meteo source.")

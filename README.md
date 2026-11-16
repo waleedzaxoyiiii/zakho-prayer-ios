@@ -10,6 +10,7 @@ A native SwiftUI prayer-time app for **Zakho Kurdistan**. Its full-height Dalal 
 - A native WidgetKit extension provides small, medium and large Home Screen prayer/weather widgets and inline, circular and rectangular Lock Screen widgets. The Lock Screen **Accessory Inline** prayer widget says `Next prayer · [time]` and deliberately omits the countdown; circular and rectangular prayer accessories keep their existing layouts. Widgets read the same versioned App Group weather and prayer snapshots, use explicit WidgetKit backgrounds, fall back to the last successful weather value while offline, and reload timelines after fresh app data. iOS manages the actual refresh budget and may defer updates.
 - Prayer, Duas, Qibla and Tasbeeh are accessible from the bottom navigation. A live Qibla compass is optional and asks for While Using location only after the user enables it; it uses a short fix for true-north calibration, does not store or send location, and does not change the fixed Zakho weather/prayer location.
 - Settings retain AlAdhan calculation method, Shafi'i/Hanafi Asr convention, 12/24-hour clock and individual prayer offsets.
+- Optional local prayer reminders can be set separately for Fajr, Dhuhr, Asr, Maghrib and Isha: off, at prayer time, or 5/10/15/30 minutes before or after, with the iPhone's default notification sound or silent. The master switch starts off; iOS permission is requested only when the user enables reminders. The app checks permission again when returning from iPhone Settings, reports denied or quiet-only authorization, and never claims to bypass Focus, Silent mode, Scheduled Summary or system volume. Using AlAdhan's monthly calendar, it queues a rolling 12-day window (at most 60 prayer notifications, below Apple's 64-request per-app pending limit). Open the app while online at least every 12 days to extend the queue; iOS does not guarantee background refreshes.
 
 ## Weather in Zakho
 
@@ -42,13 +43,16 @@ xcodebuild -project ZakhoPrayer.xcodeproj \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-The GitHub Actions workflow also verifies the live API location/timezone/units and runs the app on an **iPhone 13 Pro Max simulator** at a 428 × 926-point viewport. UI tests check full-screen layout, live 12/24-hour prayer formatting, weather-source labeling, immersive-mode exit and feature navigation. These checks do not prove behavior on a physically installed/re-signed iPhone or the iPhone widget gallery.
+The GitHub Actions workflow verifies live Open-Meteo and AlAdhan responses and runs the app on an **iPhone 13 Pro Max simulator** at a 428 × 926-point viewport. UI tests check full-screen layout, live 12/24-hour prayer formatting, weather-source labeling, local reminder controls, immersive-mode exit and feature navigation. These checks do not prove behavior on a physically installed/re-signed iPhone or the iPhone widget gallery.
 
 ## Data sources and project research
 
 - [AlAdhan Prayer Times API](https://aladhan.com/prayer-times-api) and [calculation methods](https://aladhan.com/calculation-methods)
 - [Open-Meteo Forecast API](https://open-meteo.com/en/docs)
 - [Apple WeatherKit attribution and sources](https://developer.apple.com/weatherkit/data-source-attribution/)
+- [Apple notification permission](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications), [local scheduling](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) and [notification sounds](https://developer.apple.com/documentation/usernotifications/unnotificationsound)
+- [Apple Developer Forums: 64 pending local notifications per app](https://developer.apple.com/forums/thread/811171)
+- [Notification platform notes and AlAdhan calendar validation](NOTIFICATION-PLATFORM-NOTES.md)
 - [Kurdistan Region Ministry of Endowment and Religious Affairs services](https://gov.krd/english/government/entities/moera/services/)
 - [Image credits](CREDITS.md)
 - [Open-source WidgetKit code and architecture review](OPEN-SOURCE-RESEARCH.md)

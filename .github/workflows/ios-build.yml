@@ -55,6 +55,9 @@ jobs:
       - name: Verify live Open-Meteo Zakho data and units
         run: python3 Scripts/verify_weather_api.py
 
+      - name: Verify AlAdhan Zakho prayer calendar for reminders
+        run: python3 Scripts/verify_prayer_calendar_api.py
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \

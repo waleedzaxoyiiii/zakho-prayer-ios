@@ -1,15 +1,19 @@
 import Foundation
 import SwiftUI
+import UIKit
 import WidgetKit
 
 struct SettingsView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
+    @EnvironmentObject private var notificationManager: PrayerNotificationManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @AppStorage("prayer.method") private var calculationMethod = 3
     @AppStorage("prayer.school") private var asrSchool = 0
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
     @AppStorage("scene.animation") private var sceneAnimationEnabled = true
+    @AppStorage("prayer.notifications.enabled") private var remindersEnabled = false
     @AppStorage("prayer.offset.Fajr") private var fajrOffset = 0
     @AppStorage("prayer.offset.Dhuhr") private var dhuhrOffset = 0
     @AppStorage("prayer.offset.Asr") private var asrOffset = 0
@@ -22,6 +26,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                prayerNotificationsSection
+
                 Section("Prayer calculations") {
                     Picker("Calculation method", selection: $calculationMethod) {
                         Text("Muslim World League").tag(3)
@@ -79,7 +85,7 @@ struct SettingsView: View {
                         .tint(.orange)
                         .padding(.top, 4)
                     }
-                    Text("Offsets are applied to the displayed times and countdown. Confirm your calculation method and local timetable before relying on reminders.")
+                    Text("Offsets are applied to the displayed times, countdown and prayer reminders. Confirm your calculation method and local timetable before relying on reminders.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -96,12 +102,14 @@ struct SettingsView: View {
                 }
 
                 Section("Data and privacy") {
-                    Text("Prayer times are calculated by AlAdhan for Zakho (37.1445, 42.6856) using the selected method and Asr school; they are not presented as an official local timetable. Weather is an Open-Meteo model-based Local Weather Estimate for Zakho (37.14871, 42.68591), not a direct station reading. Both use Asia/Baghdad time (UTC+3), labelled as Zakho local time in the app. The app and widgets share weather through App Group group.com.waleedzaxoy.zakhoprayer; the signing profile must enable this group. A live Qibla compass is optional: only when you press Enable live compass does iOS ask for while-using location to calibrate true north. The app does not store or upload that location.")
+                    Text("Prayer times are calculated by AlAdhan for Zakho (37.1445, 42.6856) using the selected method and Asr school; they are not presented as an official local timetable. Weather is an Open-Meteo model-based Local Weather Estimate for Zakho (37.14871, 42.68591), not a direct station reading. Both use Asia/Baghdad time (UTC+3), labelled as Zakho local time in the app. Prayer reminder preferences and scheduled alerts stay on this iPhone and are not sent to a notification server. The app and widgets share weather through App Group group.com.waleedzaxoy.zakhoprayer; the signing profile must enable this group. A live Qibla compass is optional: only when you press Enable live compass does iOS ask for while-using location to calibrate true north. The app does not store or upload that location.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Link("AlAdhan prayer-times API", destination: URL(string: "https://aladhan.com/prayer-times-api")!)
                         .font(.footnote)
                     Link("AlAdhan calculation methods", destination: URL(string: "https://aladhan.com/calculation-methods")!)
+                        .font(.footnote)
+                    Link("Apple: notification permission", destination: URL(string: "https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications")!)
                         .font(.footnote)
                     Link("Open-Meteo Forecast API and weather codes", destination: URL(string: "https://open-meteo.com/en/docs")!)
                         .font(.footnote)
@@ -122,6 +130,7 @@ struct SettingsView: View {
                         Task {
                             isApplying = true
                             await viewModel.refresh()
+                            await notificationManager.refreshScheduleIfEnabled()
                             WidgetCenter.shared.reloadAllTimelines()
                             isApplying = false
                             dismiss()
@@ -159,6 +168,109 @@ struct SettingsView: View {
         .sheet(isPresented: $isShowingWeatherDetails) {
             WeatherSourceDetails(weather: viewModel.weather)
         }
+        .task {
+            await notificationManager.refreshAuthorizationStatus()
+            await notificationManager.refreshScheduleIfEnabled()
+        }
+    }
+
+    private var prayerNotificationsSection: some View {
+        Section {
+            Toggle("Enable prayer notifications", isOn: $remindersEnabled)
+                .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
+                .accessibilityIdentifier("prayer-notifications-toggle")
+                .onChange(of: remindersEnabled) { enabled in
+                    Task {
+                        if enabled {
+                            let allowed = await notificationManager.requestAuthorizationIfNeeded()
+                            if allowed {
+                                await notificationManager.refreshScheduleFromStoredPreferences()
+                            } else {
+                                remindersEnabled = false
+                                await notificationManager.refreshScheduleFromStoredPreferences()
+                            }
+                        } else {
+                            await notificationManager.refreshScheduleFromStoredPreferences()
+                        }
+                    }
+                }
+
+            Label {
+                Text(notificationManager.statusDescription)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("notification-permission-status")
+            } icon: {
+                Image(systemName: statusSymbol)
+                    .foregroundStyle(statusColor)
+            }
+
+            if notificationManager.permissionIsDenied || notificationManager.systemSettingsNeedAttention {
+                Button {
+                    openNotificationSettings()
+                } label: {
+                    Label("Open iPhone notification settings", systemImage: "arrow.up.forward.app")
+                }
+                .accessibilityIdentifier("open-ios-notification-settings")
+            }
+
+            if remindersEnabled {
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar.badge.clock")
+                        .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.59))
+                    Text("\(notificationManager.scheduledCount) upcoming reminders queued")
+                        .font(.footnote.weight(.medium))
+                        .accessibilityIdentifier("scheduled-reminder-count")
+                }
+            }
+
+            Menu {
+                Button("All at prayer time") { applyReminderPreset(.at) }
+                Button("All 10 minutes before") { applyReminderPreset(.before) }
+                Button("All 10 minutes after") { applyReminderPreset(.after) }
+                Button("Turn all prayer reminders off") { applyReminderPreset(.off) }
+            } label: {
+                Label("Quick setup for all prayers", systemImage: "slider.horizontal.3")
+            }
+
+            ForEach(PrayerNotificationManager.prayerNames, id: \.self) { prayerName in
+                PrayerReminderPreferenceRow(prayerName: prayerName)
+            }
+        } header: {
+            Label("Prayer notifications", systemImage: "bell.badge")
+        } footer: {
+            Text("Choose one reminder for each prayer: at the time, before, or after. Up to 12 upcoming days are queued locally on this iPhone; open the app while online at least every 12 days to extend the queue. The default iPhone notification sound is optional; this app cannot override Silent mode, Focus, Scheduled Summary, notification settings, or the iPhone volume.")
+        }
+    }
+
+    private var statusSymbol: String {
+        if notificationManager.permissionIsDenied { return "bell.slash.fill" }
+        if notificationManager.authorizationStatus == .provisional { return "bell.badge" }
+        if notificationManager.authorizationStatus == .authorized { return "bell.badge.fill" }
+        return "bell"
+    }
+
+    private var statusColor: Color {
+        if notificationManager.permissionIsDenied { return .orange }
+        if notificationManager.authorizationStatus == .authorized { return Color(red: 0.55, green: 0.84, blue: 0.64) }
+        return Color(red: 1.0, green: 0.82, blue: 0.59)
+    }
+
+    private func applyReminderPreset(_ mode: PrayerReminderMode) {
+        let defaults = UserDefaults.standard
+        for prayerName in PrayerNotificationManager.prayerNames {
+            let prefix = "prayer.reminder.\(prayerName)"
+            defaults.set(mode.rawValue, forKey: "\(prefix).mode")
+            if mode == .before || mode == .after {
+                defaults.set(10, forKey: "\(prefix).minutes")
+            }
+        }
+        notificationManager.scheduleAfterSettingsChange()
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openURL(url)
     }
 
     private func offsetStepper(_ title: String, value: Binding<Int>) -> some View {
@@ -170,6 +282,71 @@ struct SettingsView: View {
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+private struct PrayerReminderPreferenceRow: View {
+    let prayerName: String
+
+    @EnvironmentObject private var notificationManager: PrayerNotificationManager
+    @AppStorage private var modeValue: String
+    @AppStorage private var minutes: Int
+    @AppStorage private var soundEnabled: Bool
+
+    init(prayerName: String) {
+        self.prayerName = prayerName
+        let prefix = "prayer.reminder.\(prayerName)"
+        self._modeValue = AppStorage(wrappedValue: PrayerReminderMode.at.rawValue, "\(prefix).mode")
+        self._minutes = AppStorage(wrappedValue: 10, "\(prefix).minutes")
+        self._soundEnabled = AppStorage(wrappedValue: true, "\(prefix).sound")
+    }
+
+    var body: some View {
+        DisclosureGroup {
+            Picker("Reminder timing", selection: $modeValue) {
+                ForEach(PrayerReminderMode.allCases) { mode in
+                    Text(mode.title).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("reminder-mode-\(prayerName)")
+
+            if modeValue == PrayerReminderMode.before.rawValue || modeValue == PrayerReminderMode.after.rawValue {
+                Picker("Minutes", selection: $minutes) {
+                    ForEach([5, 10, 15, 30], id: \.self) { value in
+                        Text("\(value) minutes").tag(value)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            Toggle("Use default iPhone notification sound", isOn: $soundEnabled)
+                .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
+        } label: {
+            HStack {
+                Text(prayerName)
+                    .fontWeight(.medium)
+                Spacer()
+                Text(summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .accessibilityIdentifier("prayer-reminder-row-\(prayerName)")
+        .onChange(of: modeValue) { _ in notificationManager.scheduleAfterSettingsChange() }
+        .onChange(of: minutes) { _ in notificationManager.scheduleAfterSettingsChange() }
+        .onChange(of: soundEnabled) { _ in notificationManager.scheduleAfterSettingsChange() }
+    }
+
+    private var summary: String {
+        guard let mode = PrayerReminderMode(rawValue: modeValue), mode != .off else { return "Off" }
+        switch mode {
+        case .off: return "Off"
+        case .at: return "At prayer time · \(soundEnabled ? "Sound" : "Silent")"
+        case .before: return "\(minutes) min before · \(soundEnabled ? "Sound" : "Silent")"
+        case .after: return "\(minutes) min after · \(soundEnabled ? "Sound" : "Silent")"
         }
     }
 }

@@ -4,6 +4,8 @@ import WidgetKit
 
 struct ContentView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
+    @EnvironmentObject private var notificationManager: PrayerNotificationManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingSettings = false
     @State private var isShowingWeatherDetails = false
     @State private var isImmersive = false
@@ -41,9 +43,16 @@ struct ContentView: View {
         .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
         .task {
             await viewModel.refresh()
+            await notificationManager.refreshScheduleIfEnabled()
         }
         .onReceive(minuteTicker) { _ in
             viewModel.tick()
+        }
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            Task {
+                await notificationManager.refreshScheduleIfEnabled()
+            }
         }
         .onChange(of: uses24HourClock) { value in
             viewModel.setClockFormat(value)
@@ -51,6 +60,7 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $isShowingSettings) {
             SettingsView()
                 .environmentObject(viewModel)
+                .environmentObject(notificationManager)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $isShowingWeatherDetails) {

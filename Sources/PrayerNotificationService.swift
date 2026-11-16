@@ -1,0 +1,325 @@
+import Combine
+import Foundation
+import UserNotifications
+
+private final class PrayerNotificationPresentationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
+    }
+}
+
+enum PrayerReminderMode: String, CaseIterable, Identifiable {
+    case off
+    case at
+    case before
+    case after
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .at: return "At prayer time"
+        case .before: return "Before prayer"
+        case .after: return "After prayer"
+        }
+    }
+}
+
+@MainActor
+final class PrayerNotificationManager: ObservableObject {
+    static let shared = PrayerNotificationManager()
+
+    static let prayerNames = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
+    static let lookAheadDays = 12
+    static let safePendingLimit = 60
+    static let identifierPrefix = "zakho.prayer.reminder."
+
+    @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    @Published private(set) var alertsEnabled = false
+    @Published private(set) var soundsEnabled = false
+    @Published private(set) var scheduledCount = 0
+    @Published private(set) var statusDescription = "Check notification permission in Settings."
+    @Published private(set) var isScheduling = false
+
+    private let notificationCenter = UNUserNotificationCenter.current()
+    private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+    private let prayerService = PrayerService()
+    private let delegate = PrayerNotificationPresentationDelegate()
+    private var scheduleRevision = 0
+
+    private init() {
+        notificationCenter.delegate = delegate
+    }
+
+    var permissionIsDenied: Bool { authorizationStatus == .denied }
+    var systemSettingsNeedAttention: Bool {
+        switch authorizationStatus {
+        case .denied, .provisional:
+            return true
+        case .authorized:
+            return !alertsEnabled || !soundsEnabled
+        default:
+            return false
+        }
+    }
+
+    func refreshAuthorizationStatus() async {
+        let settings = await notificationCenter.notificationSettings()
+        authorizationStatus = settings.authorizationStatus
+        alertsEnabled = settings.alertSetting == .enabled
+        soundsEnabled = settings.soundSetting == .enabled
+        updateStatusDescription()
+        await updateScheduledCount()
+    }
+
+    func requestAuthorizationIfNeeded() async -> Bool {
+        await refreshAuthorizationStatus()
+        if authorizationStatus == .notDetermined {
+            do {
+                _ = try await notificationCenter.requestAuthorization(options: [.alert, .sound])
+            } catch {
+                statusDescription = "iOS could not request notification permission. Check iPhone Settings."
+            }
+        }
+        await refreshAuthorizationStatus()
+        return hasSchedulingAuthorization
+    }
+
+    func scheduleAfterSettingsChange() {
+        scheduleRevision += 1
+        let revision = scheduleRevision
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard let self, revision == self.scheduleRevision else { return }
+            await self.refreshScheduleFromStoredPreferences()
+        }
+    }
+
+    func refreshScheduleIfEnabled() async {
+        guard UserDefaults.standard.bool(forKey: "prayer.notifications.enabled") else {
+            await refreshAuthorizationStatus()
+            await removePrayerRequests()
+            statusDescription = "Prayer reminders are off. Choose your preferences, then enable them when ready."
+            return
+        }
+        await refreshScheduleFromStoredPreferences()
+    }
+
+    func refreshScheduleFromStoredPreferences() async {
+        scheduleRevision += 1
+        let revision = scheduleRevision
+        guard UserDefaults.standard.bool(forKey: "prayer.notifications.enabled") else {
+            await removePrayerRequests()
+            statusDescription = "Prayer reminders are off."
+            return
+        }
+
+        await refreshAuthorizationStatus()
+        guard hasSchedulingAuthorization else {
+            await removePrayerRequests()
+            updateStatusDescription()
+            return
+        }
+
+        isScheduling = true
+        defer { isScheduling = false }
+
+        let defaults = UserDefaults.standard
+        let method = defaults.object(forKey: "prayer.method") as? Int ?? 3
+        let school = defaults.object(forKey: "prayer.school") as? Int ?? 0
+        let offsets = Dictionary(uniqueKeysWithValues: Self.prayerNames.map {
+            ($0, defaults.integer(forKey: "prayer.offset.\($0)"))
+        })
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let startDate = calendar.startOfDay(for: Date())
+        statusDescription = "Updating the next \(Self.lookAheadDays) days of Zakho prayer reminders…"
+
+        do {
+            let days = try await prayerService.fetchCalendar(
+                startingAt: startDate,
+                dayCount: Self.lookAheadDays,
+                method: method,
+                school: school
+            )
+            guard revision == scheduleRevision else { return }
+
+            let plans = makePlans(days: days, offsets: offsets, defaults: defaults, now: Date())
+            let existing = await notificationCenter.pendingNotificationRequests()
+            let nonPrayerRequestCount = existing.filter { !$0.identifier.hasPrefix(Self.identifierPrefix) }.count
+            let capacity = max(0, min(Self.safePendingLimit, 64 - nonPrayerRequestCount))
+            let selectedPlans = Array(plans.prefix(capacity))
+            let oldPrayerIdentifiers = existing
+                .filter { $0.identifier.hasPrefix(Self.identifierPrefix) }
+                .map(\.identifier)
+            notificationCenter.removePendingNotificationRequests(withIdentifiers: oldPrayerIdentifiers)
+
+            var installedCount = 0
+            var failedCount = 0
+            for plan in selectedPlans {
+                guard revision == scheduleRevision else { return }
+                let content = UNMutableNotificationContent()
+                content.title = "Zakho Prayer"
+                content.body = plan.body
+                content.threadIdentifier = "prayer-reminders"
+                content.userInfo = ["prayer": plan.prayerName]
+                if plan.soundEnabled && soundsEnabled && authorizationStatus == .authorized {
+                    content.sound = .default
+                }
+                var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: plan.fireDate)
+                components.timeZone = timeZone
+                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                let request = UNNotificationRequest(identifier: plan.identifier, content: content, trigger: trigger)
+                do {
+                    try await notificationCenter.add(request)
+                    installedCount += 1
+                } catch {
+                    failedCount += 1
+                }
+            }
+
+            await updateScheduledCount()
+            if failedCount > 0 {
+                statusDescription = "Scheduled \(installedCount) of \(selectedPlans.count) reminders. \(failedCount) could not be scheduled; check iPhone notification settings."
+            } else if authorizationStatus == .provisional {
+                statusDescription = "\(installedCount) reminders scheduled. iOS provisional permission delivers quietly, without a banner or sound."
+            } else if !alertsEnabled {
+                statusDescription = "\(installedCount) reminders scheduled, but alerts are disabled in iPhone Settings."
+            } else if capacity == 0 && !plans.isEmpty {
+                statusDescription = "No iOS notification slots are available. Remove other pending alerts in this app and try again."
+            } else if installedCount == 0 {
+                statusDescription = "No upcoming reminders selected. Choose a reminder for at least one prayer."
+            } else {
+                statusDescription = "\(installedCount) reminders scheduled for the next \(Self.lookAheadDays) days. iOS Focus, Silent mode and volume may affect delivery."
+            }
+        } catch {
+            guard revision == scheduleRevision else { return }
+            statusDescription = "Could not refresh prayer reminders. Existing scheduled alerts are kept; open the app while online to retry."
+            await updateScheduledCount()
+        }
+    }
+
+    private var hasSchedulingAuthorization: Bool {
+        authorizationStatus == .authorized || authorizationStatus == .provisional || authorizationStatus == .ephemeral
+    }
+
+    private func makePlans(days: [PrayerDay], offsets: [String: Int], defaults: UserDefaults, now: Date) -> [ReminderPlan] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var plans: [ReminderPlan] = []
+
+        for day in days.sorted(by: { $0.date < $1.date }) {
+            for prayer in day.prayers {
+                let baseKey = "prayer.reminder.\(prayer.name)"
+                let rawMode = defaults.string(forKey: "\(baseKey).mode") ?? PrayerReminderMode.at.rawValue
+                guard let mode = PrayerReminderMode(rawValue: rawMode), mode != .off else { continue }
+                let storedMinutes = defaults.object(forKey: "\(baseKey).minutes") as? Int ?? 10
+                let minutes = [5, 10, 15, 30].contains(storedMinutes) ? storedMinutes : 10
+                let soundEnabled = defaults.object(forKey: "\(baseKey).sound") as? Bool ?? true
+                let parts = prayer.time.split(separator: ":")
+                guard parts.count == 2,
+                      let hour = Int(parts[0]), let minute = Int(parts[1]),
+                      var prayerDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day.date) else {
+                    continue
+                }
+                prayerDate = calendar.date(byAdding: .minute, value: offsets[prayer.name] ?? 0, to: prayerDate) ?? prayerDate
+
+                let relativeOffset: Int
+                switch mode {
+                case .off: continue
+                case .at: relativeOffset = 0
+                case .before: relativeOffset = -minutes
+                case .after: relativeOffset = minutes
+                }
+                guard let fireDate = calendar.date(byAdding: .minute, value: relativeOffset, to: prayerDate),
+                      fireDate.timeIntervalSince(now) > 5 else {
+                    continue
+                }
+
+                plans.append(ReminderPlan(
+                    prayerName: prayer.name,
+                    prayerDate: prayerDate,
+                    fireDate: fireDate,
+                    mode: mode,
+                    minutes: minutes,
+                    soundEnabled: soundEnabled,
+                    timeZone: timeZone
+                ))
+            }
+        }
+        return plans.sorted { $0.fireDate < $1.fireDate }
+    }
+
+    private func updateScheduledCount() async {
+        let requests = await notificationCenter.pendingNotificationRequests()
+        scheduledCount = requests.filter { $0.identifier.hasPrefix(Self.identifierPrefix) }.count
+    }
+
+    private func removePrayerRequests() async {
+        scheduleRevision += 1
+        let requests = await notificationCenter.pendingNotificationRequests()
+        let identifiers = requests.filter { $0.identifier.hasPrefix(Self.identifierPrefix) }.map(\.identifier)
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: identifiers)
+        scheduledCount = 0
+    }
+
+    private func updateStatusDescription() {
+        switch authorizationStatus {
+        case .notDetermined:
+            statusDescription = "iOS will ask for permission when you enable prayer reminders."
+        case .denied:
+            statusDescription = "Notifications are off in iPhone Settings. Reminders are paused until you allow them."
+        case .authorized:
+            if !alertsEnabled {
+                statusDescription = "Alerts are disabled in iPhone Settings. Reminders may only appear in Notification Center."
+            } else if !soundsEnabled {
+                statusDescription = "Alerts are allowed, but sounds are disabled in iPhone Settings."
+            } else {
+                statusDescription = "Notifications are allowed. iPhone Focus, Silent mode, and volume can still affect delivery."
+            }
+        case .provisional:
+            statusDescription = "iOS provisional permission delivers quietly, without banners or sounds."
+        case .ephemeral:
+            statusDescription = "Temporary notification permission is active."
+        @unknown default:
+            statusDescription = "Check notification permission in iPhone Settings."
+        }
+    }
+}
+
+private struct ReminderPlan {
+    let prayerName: String
+    let prayerDate: Date
+    let fireDate: Date
+    let mode: PrayerReminderMode
+    let minutes: Int
+    let soundEnabled: Bool
+    let timeZone: TimeZone
+
+    var identifier: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let day = calendar.dateComponents([.year, .month, .day], from: prayerDate)
+        return "\(PrayerNotificationManager.identifierPrefix)\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)-\(prayerName.lowercased())"
+    }
+
+    var body: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool == false ? "h:mm a" : "HH:mm"
+        let time = formatter.string(from: prayerDate)
+        switch mode {
+        case .off: return ""
+        case .at: return "It is time for \(prayerName) · \(time)"
+        case .before: return "\(prayerName) is in \(minutes) minutes · \(time)"
+        case .after: return "\(prayerName) was \(minutes) minutes ago · \(time)"
+        }
+    }
+}

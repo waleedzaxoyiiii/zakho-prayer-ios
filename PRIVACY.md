@@ -6,4 +6,6 @@ The live Qibla compass is optional. Only after you tap **Enable live compass** d
 
 Current weather is a model-based estimate, not a direct station thermometer reading. The app stores its last successful weather snapshot on-device in the shared App Group so the app and its widget extension can display it offline; iOS may defer widget refreshes. Enable `group.com.waleedzaxoy.zakhoprayer` for both the app and extension profiles when signing. No signing certificate, provisioning profile, Apple account credential, or API secret is stored in the source repository.
 
+Prayer reminder preferences are stored on-device in the app's local settings. When the user enables reminders, the app requests iOS notification authorization in that context and schedules local calendar notifications for Zakho prayer times. It uses no push-notification server and does not send reminder choices to AlAdhan or another service; the prayer-calendar request contains the same fixed Zakho coordinates, calculation method, and Asr school used by the prayer screen. iOS notification settings, Focus, Scheduled Summary, Silent mode and device volume can change delivery.
+
 For provider details, see the [AlAdhan API](https://aladhan.com/prayer-times-api), [Open-Meteo Forecast API](https://open-meteo.com/en/docs), and [Weather source review](WEATHER-SOURCE-REVIEW.md).
