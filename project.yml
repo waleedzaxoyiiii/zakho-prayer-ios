@@ -20,7 +20,7 @@ targets:
         embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
@@ -40,7 +40,7 @@ targets:
       - path: Assets.xcassets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
         GENERATE_INFOPLIST_FILE: YES

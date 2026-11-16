@@ -170,7 +170,7 @@ jobs:
               "teamID": os.environ["APPLE_TEAM_ID"],
               "signingStyle": "manual",
               "provisioningProfiles": {
-                  "com.waleedzaxoy.zakhoprayer": os.environ["PROFILE_NAME"]
+                  "com.waleedzaxoy.zakhoprayer.new": os.environ["PROFILE_NAME"]
               },
           }
           with open("build/ExportOptions.plist", "wb") as output:
