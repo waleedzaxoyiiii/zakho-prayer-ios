@@ -11,40 +11,37 @@ struct BridgeScene: View {
             let nextPrayer = viewModel.nextPrayerName
             let imageName = sceneImage(for: timeline.date, nextPrayer: nextPrayer, condition: condition, isDay: isDay)
 
-            GeometryReader { geometry in
-                ZStack {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
+            ZStack {
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
 
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.black.opacity(0.42), location: 0.0),
-                            .init(color: Color.black.opacity(0.04), location: 0.36),
-                            .init(color: Color.black.opacity(0.18), location: 0.62),
-                            .init(color: Color.black.opacity(0.68), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.42), location: 0.0),
+                        .init(color: Color.black.opacity(0.04), location: 0.36),
+                        .init(color: Color.black.opacity(0.18), location: 0.62),
+                        .init(color: Color.black.opacity(0.68), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
 
-                    if sceneMode != "Time of day" {
-                        if condition == .rain || condition == .thunderstorm {
-                            WeatherTexture(isSnow: false)
-                                .opacity(0.38)
-                        } else if condition == .snow {
-                            WeatherTexture(isSnow: true)
-                                .opacity(0.30)
-                        } else if condition == .fog {
-                            LinearGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        }
+                if sceneMode != "Time of day" {
+                    if condition == .rain || condition == .thunderstorm {
+                        WeatherTexture(isSnow: false)
+                            .opacity(0.38)
+                    } else if condition == .snow {
+                        WeatherTexture(isSnow: true)
+                            .opacity(0.30)
+                    } else if condition == .fog {
+                        LinearGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     }
                 }
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .animation(.easeInOut(duration: 1.4), value: imageName)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .animation(.easeInOut(duration: 1.4), value: imageName)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
