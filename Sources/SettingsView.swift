@@ -42,14 +42,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Bridge scene", selection: $sceneMode) {
+                    Picker("Background behavior", selection: $sceneMode) {
                         Text("Automatic").tag("Automatic")
-                        Text("Time of day").tag("Time of day")
-                        Text("Weather first").tag("Weather first")
+                        Text("Next prayer only").tag("Time of day")
+                        Text("Weather priority").tag("Weather first")
                     }
                     .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
 
-                    Text("Automatic blends local time and current Zakho weather. The photographic Dalal Bridge scene changes at dawn, day, rain, and night.")
+                    Text("The scene follows the upcoming prayer: Fajr uses dawn, Dhuhr and Asr use day, Maghrib uses sunset, and Isha uses night. Automatic switches to the rainy scene during rain or storms and adds snow or fog effects. Next prayer only ignores weather; Weather priority also uses the cloudy scene. Weather comes from Open-Meteo for Zakho and refreshes with the app.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {

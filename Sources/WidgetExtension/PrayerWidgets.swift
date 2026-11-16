@@ -77,9 +77,16 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let hour = calendar.component(.hour, from: now)
         let isNight = weather.map { $0.isDay == 0 } ?? (hour < 5 || hour >= 20)
         let weatherCode = weather?.code ?? 0
-        let isWet = (51...67).contains(weatherCode) || (80...82).contains(weatherCode) || (95...99).contains(weatherCode)
+        let isWet = (45...48).contains(weatherCode) || (51...67).contains(weatherCode) || (80...82).contains(weatherCode) || (95...99).contains(weatherCode)
         let isGolden = (5..<8).contains(hour) || (16..<20).contains(hour)
-        let background = isNight ? "BridgeNight" : (isWet ? "BridgeRain" : (isGolden ? "BridgeDawn" : "BridgeDay"))
+        let prayerBackground: String
+        switch chosen.name {
+        case "Fajr", "Maghrib": prayerBackground = "BridgeDawn"
+        case "Dhuhr", "Asr": prayerBackground = "BridgeDay"
+        case "Isha": prayerBackground = "BridgeNight"
+        default: prayerBackground = isNight ? "BridgeNight" : (isGolden ? "BridgeDawn" : "BridgeDay")
+        }
+        let background = isWet ? "BridgeRain" : prayerBackground
 
         return PrayerWidgetEntry(
             date: now,

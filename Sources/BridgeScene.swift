@@ -8,7 +8,8 @@ struct BridgeScene: View {
         TimelineView(.periodic(from: .now, by: 300)) { timeline in
             let condition = viewModel.weather?.condition
             let isDay = viewModel.weather?.isDay
-            let imageName = sceneImage(for: timeline.date, condition: condition, isDay: isDay)
+            let nextPrayer = viewModel.nextPrayerName
+            let imageName = sceneImage(for: timeline.date, nextPrayer: nextPrayer, condition: condition, isDay: isDay)
 
             GeometryReader { geometry in
                 ZStack {
@@ -29,14 +30,16 @@ struct BridgeScene: View {
                         endPoint: .bottom
                     )
 
-                    if condition == .rain || condition == .thunderstorm {
-                        WeatherTexture(isSnow: false)
-                            .opacity(0.38)
-                    } else if condition == .snow {
-                        WeatherTexture(isSnow: true)
-                            .opacity(0.30)
-                    } else if condition == .fog {
-                        LinearGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if sceneMode != "Time of day" {
+                        if condition == .rain || condition == .thunderstorm {
+                            WeatherTexture(isSnow: false)
+                                .opacity(0.38)
+                        } else if condition == .snow {
+                            WeatherTexture(isSnow: true)
+                                .opacity(0.30)
+                        } else if condition == .fog {
+                            LinearGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        }
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -48,29 +51,41 @@ struct BridgeScene: View {
         .accessibilityHidden(true)
     }
 
-    private func sceneImage(for date: Date, condition: WeatherCondition?, isDay: Bool?) -> String {
+    private func sceneImage(for date: Date, nextPrayer: String, condition: WeatherCondition?, isDay: Bool?) -> String {
+        let prayerScene = sceneForNextPrayer(nextPrayer, date: date, isDay: isDay)
+
+        // The existing "Time of day" preference is retained for saved settings,
+        // but now means that the next prayer chooses the scene without weather overrides.
+        if sceneMode == "Time of day" {
+            return prayerScene
+        }
+
+        if condition == .rain || condition == .thunderstorm || condition == .fog {
+            return "BridgeRain"
+        }
+
+        if sceneMode == "Weather first" && condition == .cloudy {
+            return "BridgeRain"
+        }
+
+        return prayerScene
+    }
+
+    private func sceneForNextPrayer(_ nextPrayer: String, date: Date, isDay: Bool?) -> String {
+        switch nextPrayer {
+        case "Fajr": return "BridgeDawn"
+        case "Dhuhr", "Asr": return "BridgeDay"
+        case "Maghrib": return "BridgeDawn"
+        case "Isha": return "BridgeNight"
+        default: break
+        }
+
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
         let hour = calendar.component(.hour, from: date)
         let isNight = isDay.map { !$0 } ?? (hour < 5 || hour >= 20)
         let isGoldenHour = (5..<8).contains(hour) || (16..<20).contains(hour)
-
-        if sceneMode == "Time of day" {
-            if isNight { return "BridgeNight" }
-            return isGoldenHour ? "BridgeDawn" : "BridgeDay"
-        }
-
-        if sceneMode == "Weather first" {
-            if condition == .rain || condition == .thunderstorm { return "BridgeRain" }
-            if isNight { return "BridgeNight" }
-            if condition == .fog || condition == .cloudy { return "BridgeRain" }
-            return isGoldenHour ? "BridgeDawn" : "BridgeDay"
-        }
-
         if isNight { return "BridgeNight" }
-        if condition == .rain || condition == .thunderstorm || condition == .fog {
-            return "BridgeRain"
-        }
         if isGoldenHour { return "BridgeDawn" }
         return "BridgeDay"
     }

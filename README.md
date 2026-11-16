@@ -6,9 +6,9 @@ A native SwiftUI prayer-times app for Zakho, Iraq. The compact screen centers th
 
 - A professional bridge-and-crescent brand mark and matching iPhone app icon replace the missing branding.
 - The interface is compact and glanceable: next prayer, countdown, progress, local weather, and the five daily prayers appear without a giant illustrated hero.
-- Photographic dawn, daytime, rainy, and moonlit Bridge scenes replace the cartoon-like vector drawing. The scene is selected automatically from Zakho local time and current weather, with optional time-only and weather-first behavior.
+- Photographic dawn, daytime, sunset, rainy, and moonlit Bridge scenes replace the cartoon-like vector drawing. The base scene follows the upcoming prayer (Fajr: dawn, Dhuhr/Asr: day, Maghrib: sunset, Isha: night); current Zakho rain or storms select the rainy scene, and snow/fog add weather effects. Settings also offer next-prayer-only and weather-priority behavior.
 - Settings now control the AlAdhan calculation method, Shafi'i/Hanafi Asr convention, 12/24-hour clock, scene behavior, and per-prayer adjustments from -30 to +30 minutes.
-- A WidgetKit extension provides small and medium Home Screen widgets plus inline, circular, and rectangular Lock Screen widgets. Widgets retrieve Zakho prayer/weather data and request a new timeline every 15 minutes; iOS may schedule actual updates less frequently. The extension currently uses the default Muslim World League/Shafi'i calculation settings.
+- A WidgetKit extension provides small and medium Home Screen widgets plus inline, circular, and rectangular Lock Screen widgets. The photo background follows the next prayer and switches to the rain scene during rain, storms, or fog. Widgets retrieve Zakho prayer/weather data and request a new timeline every 15 minutes; iOS may schedule actual updates less frequently. The extension currently uses the default Muslim World League/Shafi'i calculation settings.
 - Prayer calculations remain tied to Zakho coordinates and Asia/Baghdad time. The app does not request GPS access or create an account.
 
 ## Prayer-time defaults

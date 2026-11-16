@@ -5,11 +5,15 @@ import WidgetKit
 struct ContentView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
     @State private var isShowingSettings = false
+    @AppStorage("prayer.24Hour") private var uses24HourClock = true
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
+            Color.black.ignoresSafeArea()
             BridgeScene()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 13) {
@@ -28,14 +32,20 @@ struct ContentView: View {
             .refreshable {
                 await viewModel.refresh()
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
         .task {
             await viewModel.refresh()
         }
         .onReceive(minuteTicker) { _ in
             viewModel.tick()
         }
-        .sheet(isPresented: $isShowingSettings) {
+        .onChange(of: uses24HourClock) { _ in
+            viewModel.tick()
+        }
+        .fullScreenCover(isPresented: $isShowingSettings) {
             SettingsView()
                 .environmentObject(viewModel)
                 .preferredColorScheme(.dark)
@@ -168,7 +178,7 @@ struct ContentView: View {
                 Text(viewModel.weather?.condition.title ?? "Weather in Zakho")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Dalal Bridge scene adapts to local skies")
+                Text("Next-prayer scene · live weather")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.66))
             }
@@ -245,7 +255,7 @@ struct ContentView: View {
                 ForEach(viewModel.prayers) { prayer in
                     PrayerRow(
                         prayer: prayer,
-                        displayTime: viewModel.displayTime(prayer.time),
+                        displayTime: viewModel.displayTime(prayer.time, use24HourClock: uses24HourClock),
                         isNext: prayer.name == viewModel.nextPrayerName
                     )
                 }
