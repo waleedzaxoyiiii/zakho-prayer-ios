@@ -11,9 +11,6 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color.black.ignoresSafeArea()
-                BridgeScene().ignoresSafeArea()
-
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
                         header
@@ -37,7 +34,13 @@ struct ContentView: View {
         }
         .ignoresSafeArea()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        .background {
+            ZStack {
+                Color.black
+                BridgeScene()
+            }
+            .ignoresSafeArea()
+        }
         .task {
             await viewModel.refresh()
         }
