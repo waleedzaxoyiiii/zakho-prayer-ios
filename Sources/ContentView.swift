@@ -2,6 +2,55 @@ import SwiftUI
 import Combine
 import WidgetKit
 
+enum AppAccentColor: String, CaseIterable, Identifiable {
+    case gold, blue, green, purple, rose
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .gold: return Color(red: 1.0, green: 0.83, blue: 0.56)
+        case .blue: return Color(red: 0.40, green: 0.69, blue: 0.98)
+        case .green: return Color(red: 0.35, green: 0.82, blue: 0.61)
+        case .purple: return Color(red: 0.72, green: 0.58, blue: 0.98)
+        case .rose: return Color(red: 0.98, green: 0.44, blue: 0.60)
+        }
+    }
+
+    func title(language: String) -> String {
+        let english = ["Gold", "Blue", "Green", "Purple", "Rose"]
+        let arabic = ["ذهبي", "أزرق", "أخضر", "بنفسجي", "وردي"]
+        let index = Self.allCases.firstIndex(of: self) ?? 0
+        return language == "ar" ? arabic[index] : english[index]
+    }
+
+    static func color(named name: String) -> Color {
+        AppAccentColor(rawValue: name)?.color ?? AppAccentColor.gold.color
+    }
+}
+
+enum AppFontStyle: String, CaseIterable, Identifiable {
+    case rounded, system, serif, monospaced
+    var id: String { rawValue }
+
+    var design: Font.Design {
+        switch self {
+        case .rounded: return .rounded
+        case .system: return .default
+        case .serif: return .serif
+        case .monospaced: return .monospaced
+        }
+    }
+
+    func title(language: String) -> String {
+        switch self {
+        case .rounded: return language == "ar" ? "مستدير" : "Rounded"
+        case .system: return language == "ar" ? "النظام" : "System"
+        case .serif: return language == "ar" ? "نسخي" : "Serif"
+        case .monospaced: return language == "ar" ? "أحادي المسافة" : "Monospaced"
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
     @EnvironmentObject private var notificationManager: PrayerNotificationManager
@@ -11,6 +60,8 @@ struct ContentView: View {
     @State private var isImmersive = false
     @State private var selectedTab: MainTab = .prayer
     @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage("app.accentColor") private var appAccentColorName = AppAccentColor.gold.rawValue
+    @AppStorage("app.fontStyle") private var appFontStyleName = AppFontStyle.rounded.rawValue
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
 
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
@@ -21,8 +72,10 @@ struct ContentView: View {
             Color(red: 0.035, green: 0.06, blue: 0.10)
                 .ignoresSafeArea()
 
-            BridgeScene()
-                .ignoresSafeArea()
+            if isImmersive || selectedTab != .prayer {
+                BridgeScene()
+                    .ignoresSafeArea()
+            }
 
             if isImmersive {
                 immersiveControls
@@ -35,6 +88,8 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.locale, Locale(identifier: appLanguage))
         .environment(\.layoutDirection, appLanguage == "ar" ? .rightToLeft : .leftToRight)
+        .tint(AppAccentColor.color(named: appAccentColorName))
+        .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .statusBarHidden(isImmersive)
         .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
         .task {
@@ -98,7 +153,8 @@ struct ContentView: View {
                         .accessibilityIdentifier("tab-tasbeeh")
                 }
             }
-            .tint(Color(red: 1.0, green: 0.83, blue: 0.56))
+            .tint(AppAccentColor.color(named: appAccentColorName))
+            .background(.clear)
         } else {
             VStack(spacing: 0) {
                 Group {
@@ -112,6 +168,7 @@ struct ContentView: View {
 
                 MainTabBar(selection: $selectedTab)
             }
+            .background(.clear)
         }
     }
 
@@ -136,6 +193,10 @@ struct ContentView: View {
         }
         .refreshable {
             await viewModel.refresh()
+        }
+        .background {
+            BridgeScene()
+                .ignoresSafeArea()
         }
         .accessibilityIdentifier("prayer-home-screen")
     }

@@ -5,6 +5,7 @@ import Theseus
 /// Used only before the system's native Liquid Glass tab bar is available.
 struct MainTabBar: View {
     @Binding var selection: MainTab
+    @AppStorage("app.accentColor") private var accentColorName = AppAccentColor.gold.rawValue
 
     private var selectedIndex: Binding<Int> {
         Binding(
@@ -32,7 +33,7 @@ struct MainTabBar: View {
         TheseusTabBarHost(
             items: items,
             selectedIndex: selectedIndex,
-            selectedTintColor: UIColor(red: 1.0, green: 0.83, blue: 0.56, alpha: 1),
+            selectedTintColor: UIColor(AppAccentColor.color(named: accentColorName)),
             unselectedTintColor: TheseusTabBar.nativeUnselectedTint
         )
         .frame(height: 66)

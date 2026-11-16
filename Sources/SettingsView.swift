@@ -10,6 +10,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
 
     @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage("app.accentColor") private var appAccentColorName = AppAccentColor.gold.rawValue
+    @AppStorage("app.fontStyle") private var appFontStyleName = AppFontStyle.rounded.rawValue
     @AppStorage("widget.lock-screen.circular-layout", store: UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)) private var widgetCircularPrayerLayout = "progress"
     @AppStorage("widget.lock-screen.rectangular-layout", store: UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)) private var widgetRectangularPrayerLayout = "next"
     @AppStorage("prayer.method") private var calculationMethod = 3
@@ -25,7 +27,6 @@ struct SettingsView: View {
     @AppStorage("prayer.offset.Isha") private var ishaOffset = 0
 
     @State private var isApplying = false
-    @State private var isShowingWeatherDetails = false
 
     var body: some View {
         NavigationStack {
@@ -49,16 +50,13 @@ struct SettingsView: View {
                         Text("University of Islamic Sciences, Karachi").tag(1)
                         Text("ISNA").tag(2)
                     }
-                    .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
 
                     Picker("Asr calculation", selection: $asrSchool) {
                         Text("Shafi'i").tag(0)
                         Text("Hanafi").tag(1)
                     }
-                    .tint(Color(red: 0.95, green: 0.72, blue: 0.45))
 
                     Toggle("Use 24-hour clock", isOn: $uses24HourClock)
-                        .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
                         .accessibilityIdentifier("clock-format-toggle")
                         .onChange(of: uses24HourClock) { value in
                             viewModel.setClockFormat(value)
@@ -67,15 +65,26 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Animate bridge and weather layers", isOn: $sceneAnimationEnabled)
-                        .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
-                    Text("The Dalal Bridge scene follows Zakho's current local time and the current weather returned by Open-Meteo—not the next prayer. Clear skies can show the sun, clouds drift only when reported, and rain or lightning appears only for matching current conditions. iOS Reduce Motion is respected.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        isShowingWeatherDetails = true
-                    } label: {
-                        Label("Weather source and accuracy", systemImage: "info.circle")
+                    Picker(appLanguage == "ar" ? "لون التمييز" : "Accent color", selection: $appAccentColorName) {
+                        ForEach(AppAccentColor.allCases) { option in
+                            Label {
+                                Text(option.title(language: appLanguage))
+                            } icon: {
+                                Circle().fill(option.color).frame(width: 12, height: 12)
+                            }
+                            .tag(option.rawValue)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("accent-color-picker")
+
+                    Picker(appLanguage == "ar" ? "نمط الخط" : "Text style", selection: $appFontStyleName) {
+                        ForEach(AppFontStyle.allCases) { option in
+                            Text(option.title(language: appLanguage)).tag(option.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("font-style-picker")
                 } header: {
                     Text("Appearance")
                 }
@@ -99,18 +108,11 @@ struct SettingsView: View {
                         .tint(.orange)
                         .padding(.top, 4)
                     }
-                    Text("Offsets are applied to the displayed times, countdown and prayer reminders. Confirm your calculation method and local timetable before relying on reminders.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 } header: {
                     Text("Fine tuning")
                 }
 
                 Section("Widgets") {
-                    Label("Prayer widgets: Next, Schedule, and Countdown", systemImage: "square.grid.2x2")
-                    Label("Home Screen: choose a layout in small, medium, or large", systemImage: "rectangle.grid.2x2")
-                    Label("Weather widget includes an hourly forecast", systemImage: "cloud.sun.fill")
-                    Label("Lock Screen: inline, circular, and rectangular layouts", systemImage: "lock.square")
                     Picker("Next Prayer — circular", selection: $widgetCircularPrayerLayout) {
                         Text("Progress ring").tag("progress")
                         Text("Prayer time").tag("time")
@@ -124,34 +126,6 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("widget-rectangular-layout-picker")
-
-                    Text("Open the app once to load data. Add Zakho Prayer — Next, Zakho Prayer Schedule, Zakho Prayer Countdown, or Zakho Weather from the widget gallery. iOS may defer refreshes; widgets keep the last successful weather reading and its original time if offline.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("Data and privacy") {
-                    Text("Prayer times are calculated by AlAdhan for Zakho (37.1445, 42.6856) using the selected method and Asr school; they are not presented as an official local timetable. Weather is an Open-Meteo model-based Local Weather Estimate for Zakho (37.14871, 42.68591), not a direct station reading. Both use Asia/Baghdad time (UTC+3), labelled as Zakho local time in the app. Prayer reminder preferences and scheduled alerts stay on this iPhone and are not sent to a notification server. The app and widgets share weather through App Group group.com.waleedzaxoy.zakhoprayer; the signing profile must enable this group. A live Qibla compass is optional: only when you press Enable live compass does iOS ask for while-using location to calibrate true north. The app does not store or upload that location.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Link("AlAdhan prayer-times API", destination: URL(string: "https://aladhan.com/prayer-times-api")!)
-                        .font(.footnote)
-                    Link("AlAdhan calculation methods", destination: URL(string: "https://aladhan.com/calculation-methods")!)
-                        .font(.footnote)
-                    Link("Apple: notification permission", destination: URL(string: "https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications")!)
-                        .font(.footnote)
-                    Link("Open-Meteo Forecast API and weather codes", destination: URL(string: "https://open-meteo.com/en/docs")!)
-                        .font(.footnote)
-                    Link("Kurdistan Region meteorology authority", destination: URL(string: "https://gov.krd/motac-en/contact/")!)
-                        .font(.footnote)
-                    Link("Iraq agrometeorological station list", destination: URL(string: "https://www.agromet.gov.iq/eng/station_list.php")!)
-                        .font(.footnote)
-                    Link("Zakho WMO station archive (40605)", destination: URL(string: "https://meteomanz.com/sy1?l=1&ind=40605")!)
-                        .font(.footnote)
-                    Link("METAR observation API documentation", destination: URL(string: "https://aviationweather.gov/data/api/")!)
-                        .font(.footnote)
-                    Link("Dalal Bridge image credit", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Delal_Bridge_in_Zakho_(201).jpg")!)
-                        .font(.footnote)
                 }
 
                 Section {
@@ -188,16 +162,14 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .tint(Color(red: 1.0, green: 0.82, blue: 0.59))
                         .accessibilityIdentifier("settings-done")
                 }
             }
         }
+        .tint(AppAccentColor.color(named: appAccentColorName))
+        .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
-        .sheet(isPresented: $isShowingWeatherDetails) {
-            WeatherSourceDetails(weather: viewModel.weather)
-        }
         .task {
             UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(appLanguage, forKey: AppLanguage.preferenceKey)
             await notificationManager.refreshAuthorizationStatus()
@@ -218,7 +190,6 @@ struct SettingsView: View {
     private var prayerNotificationsSection: some View {
         Section {
             Toggle("Enable prayer notifications", isOn: $remindersEnabled)
-                .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
                 .accessibilityIdentifier("prayer-notifications-toggle")
                 .onChange(of: remindersEnabled) { enabled in
                     Task {
@@ -263,10 +234,6 @@ struct SettingsView: View {
             .pickerStyle(.menu)
             .accessibilityIdentifier("test-notification-delay")
 
-            Text("The default is 10 seconds. After scheduling, you can lock the screen or close the app; iOS delivers this one-shot alert independently of the prayer schedule.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
             if notificationManager.permissionIsDenied || notificationManager.systemSettingsNeedAttention {
                 Button {
                     openNotificationSettings()
@@ -300,8 +267,6 @@ struct SettingsView: View {
             }
         } header: {
             Label("Prayer notifications", systemImage: "bell.badge")
-        } footer: {
-            Text("Choose one reminder for each prayer: at the time, before, or after. Up to 12 upcoming days are queued locally on this iPhone; open the app while online at least every 12 days to extend the queue. The default iPhone notification sound is optional; this app cannot override Silent mode, Focus, Scheduled Summary, notification settings, or the iPhone volume.")
         }
     }
 
@@ -384,7 +349,6 @@ private struct PrayerReminderPreferenceRow: View {
             }
 
             Toggle("Use default iPhone notification sound", isOn: $soundEnabled)
-                .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
         } label: {
             HStack {
                 Text(AppLanguage.prayerName(prayerName))
