@@ -10,10 +10,8 @@ struct Prayer: Identifiable, Equatable {
 struct PrayerService {
     private let latitude = 37.1445
     private let longitude = 42.6856
-    private let calculationMethod = 3 // Muslim World League
-    private let school = 0 // Shafi'i Asr calculation
 
-    func fetchPrayers(for date: Date) async throws -> [Prayer] {
+    func fetchPrayers(for date: Date, method: Int = 3, school: Int = 0) async throws -> [Prayer] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
@@ -30,7 +28,7 @@ struct PrayerService {
         components.queryItems = [
             URLQueryItem(name: "latitude", value: String(latitude)),
             URLQueryItem(name: "longitude", value: String(longitude)),
-            URLQueryItem(name: "method", value: String(calculationMethod)),
+            URLQueryItem(name: "method", value: String(method)),
             URLQueryItem(name: "school", value: String(school))
         ]
 
@@ -48,19 +46,13 @@ struct PrayerService {
         }
 
         let payload = try JSONDecoder().decode(AlAdhanResponse.self, from: data)
-        let names = [
-            ("Fajr", "Fajr"),
-            ("Dhuhr", "Dhuhr"),
-            ("Asr", "Asr"),
-            ("Maghrib", "Maghrib"),
-            ("Isha", "Isha")
-        ]
+        let names = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
 
-        return names.compactMap { key, displayName in
-            guard let rawTime = payload.data.timings[key] else { return nil }
+        return names.compactMap { name in
+            guard let rawTime = payload.data.timings[name] else { return nil }
             let time = String(rawTime.prefix(5))
             guard time.count == 5 else { return nil }
-            return Prayer(name: displayName, time: time)
+            return Prayer(name: name, time: time)
         }
     }
 }

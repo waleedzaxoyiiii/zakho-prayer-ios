@@ -12,12 +12,20 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - WidgetExtension/**
+    resources:
+      - path: Assets.xcassets
+    dependencies:
+      - target: ZakhoPrayerWidgetExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ZakhoPrayerAppIcon
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         TARGETED_DEVICE_FAMILY: "1"
@@ -25,8 +33,32 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: YES
 
+  ZakhoPrayerWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/WidgetExtension
+    resources:
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.widgets
+        PRODUCT_NAME: ZakhoPrayerWidgets
+        INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      NSExtension:
+        NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ZakhoPrayerWidgetBundle"
+
 schemes:
   ZakhoPrayer:
     build:
       targets:
         ZakhoPrayer: all
+        ZakhoPrayerWidgetExtension: all

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PrayerRow: View {
     let prayer: Prayer
+    let displayTime: String
     let isNext: Bool
 
     private var symbol: String {
@@ -15,41 +16,41 @@ struct PrayerRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(isNext ? Color(red: 1.0, green: 0.80, blue: 0.51) : .white.opacity(0.68))
-                .frame(width: 23)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isNext ? Color(red: 1.0, green: 0.80, blue: 0.51) : .white.opacity(0.64))
+                .frame(width: 21)
 
             Text(prayer.name)
-                .font(.system(size: 15, weight: isNext ? .semibold : .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.82))
+                .font(.system(size: 14, weight: isNext ? .semibold : .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.84))
 
             if isNext {
                 Text("NEXT")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(1)
-                    .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.59))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(Color(red: 1.0, green: 0.84, blue: 0.62))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
                     .background(Color.white.opacity(0.10), in: Capsule())
             }
 
             Spacer()
 
-            Text(prayer.time)
-                .font(.system(size: 15, weight: isNext ? .semibold : .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.82))
+            Text(displayTime)
+                .font(.system(size: 14, weight: isNext ? .semibold : .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.86))
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 9)
         .background {
             if isNext {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.09))
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color.white.opacity(0.10))
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(prayer.name), \(prayer.time)\(isNext ? ", next prayer" : "")")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(prayer.name), \(displayTime)\(isNext ? ", next prayer" : "")")
     }
 }
