@@ -21,6 +21,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.0"
+        INFOPLIST_KEY_CFBundleVersion: "1"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.0"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
@@ -41,6 +45,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.0"
+        INFOPLIST_KEY_CFBundleVersion: "1"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.0"
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
         GENERATE_INFOPLIST_FILE: YES

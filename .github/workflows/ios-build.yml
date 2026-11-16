@@ -48,6 +48,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Smoke-test app on iOS Simulator
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP_PATH="build/SimulatorDerivedData/Build/Products/Release-iphonesimulator/ZakhoPrayer.app"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" com.waleedzaxoy.zakhoprayer.new
+
       - name: Build unsigned iPhone app
         run: |
           xcodebuild \
@@ -58,6 +69,16 @@ jobs:
             -derivedDataPath build/DeviceDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Normalize installation metadata
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
+          for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 1' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.0' "$PLIST"
+          done
+          /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
       - name: Verify app and widget assets
         run: |
@@ -77,6 +98,61 @@ jobs:
           unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/Assets.car$'
           unzip -Z1 build/ZakhoPrayer-unsigned.ipa | grep -q '^Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Assets.car$'
           ls -lh build/ZakhoPrayer-unsigned.ipa
+
+      - name: Validate device IPA metadata and architectures
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          import struct
+          import zipfile
+
+          ipa = "build/ZakhoPrayer-unsigned.ipa"
+          app_id = "com.waleedzaxoy.zakhoprayer.new"
+          widget_id = app_id + ".widgets"
+          app_plist_path = "Payload/ZakhoPrayer.app/Info.plist"
+          widget_plist_path = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
+          binaries = [
+              "Payload/ZakhoPrayer.app/ZakhoPrayer",
+              "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/ZakhoPrayerWidgets",
+          ]
+
+          with zipfile.ZipFile(ipa) as package:
+              assert package.testzip() is None, "IPA ZIP CRC validation failed"
+              names = set(package.namelist())
+              assert app_plist_path in names and widget_plist_path in names, "App or widget Info.plist is missing"
+              assert "Payload/ZakhoPrayer.app/Assets.car" in names, "App asset catalog is missing"
+              assert "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Assets.car" in names, "Widget asset catalog is missing"
+
+              app = plistlib.loads(package.read(app_plist_path))
+              widget = plistlib.loads(package.read(widget_plist_path))
+              assert app.get("CFBundleIdentifier") == app_id, "Unexpected app bundle identifier"
+              assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
+              assert app.get("CFBundleVersion") == "1" and app.get("CFBundleShortVersionString") == "1.0", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "1" and widget.get("CFBundleShortVersionString") == "1.0", "Widget version metadata is invalid"
+              assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
+              assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
+              assert "iPhoneOS" in app.get("CFBundleSupportedPlatforms", []), "App is not built for iPhoneOS"
+
+              for path in binaries:
+                  binary = package.read(path)
+                  assert binary[:4] == b"\xcf\xfa\xed\xfe", f"{path} is not a 64-bit little-endian Mach-O binary"
+                  assert struct.unpack_from("<I", binary, 4)[0] == 0x0100000C, f"{path} is not ARM64"
+                  command_count = struct.unpack_from("<I", binary, 16)[0]
+                  offset = 32
+                  platforms = []
+                  for _ in range(command_count):
+                      command, size = struct.unpack_from("<II", binary, offset)
+                      assert size >= 8, f"{path} has an invalid Mach-O load command"
+                      if command == 0x32:  # LC_BUILD_VERSION
+                          platforms.append(struct.unpack_from("<I", binary, offset + 8)[0])
+                      elif command == 0x25:  # LC_VERSION_MIN_IPHONEOS
+                          platforms.append(2)
+                      offset += size
+                  assert 2 in platforms and 7 not in platforms, f"{path} is not an iOS-device binary (platforms={platforms})"
+                  print(f"Validated ARM64 iOS-device binary: {path}")
+
+          print(f"Validated IPA: {ipa}; app={app_id}; widget={widget_id}")
+          PY
 
       - name: Upload unsigned iPhone IPA
         uses: actions/upload-artifact@v4
