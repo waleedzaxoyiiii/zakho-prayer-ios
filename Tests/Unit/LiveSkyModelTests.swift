@@ -75,6 +75,33 @@ final class LiveSkyModelTests: XCTestCase {
         XCTAssertFalse(unavailable.allowsLightning)
     }
 
+    func testTrafficHasQuietGapsFractionalProgressAndOppositePaths() throws {
+        let date = try isoDate("2026-06-21T00:00:00+03:00")
+        let zone = TimeZone(identifier: "Asia/Baghdad")!
+        let events = SkyTrafficModel.events(on: date, timeZone: zone, channel: 0xA1F7,
+                                            gapRange: 75...390, durationRange: 30...58,
+                                            longQuietProbability: 0.20, longQuietRange: 150...660)
+        XCTAssertGreaterThan(events.count, 4)
+        XCTAssertTrue(events.dropFirst().enumerated().allSatisfy { offset, event in
+            event.startSeconds - events[offset].startSeconds >= events[offset].duration
+        })
+        XCTAssertTrue(events.contains { $0.direction == -1 })
+        XCTAssertTrue(events.contains { $0.direction == 1 })
+        let fractionalDate = date.addingTimeInterval(events[0].startSeconds + 0.375)
+        let active = SkyTrafficModel.activeEvent(at: fractionalDate, timeZone: zone, channel: 0xA1F7,
+                                                  gapRange: 75...390, durationRange: 30...58,
+                                                  longQuietProbability: 0.20, longQuietRange: 150...660)
+        XCTAssertNotNil(active)
+        XCTAssertEqual(active?.progress ?? -1, 0.375 / events[0].duration, accuracy: 0.000001)
+    }
+
+    func testCloudDensityFollowsReportedCloudCover() {
+        let clear = SkyWeatherEffects(condition: .clear, cloudCoverPercent: 5, precipitationMillimeters: 0)
+        let cloudy = SkyWeatherEffects(condition: .cloudy, cloudCoverPercent: 92, precipitationMillimeters: 0)
+        XCTAssertLessThan(clear.cloudCover, cloudy.cloudCover)
+        XCTAssertEqual(cloudy.cloudCover, 0.92, accuracy: 0.0001)
+    }
+
     func testWeatherCodesMapToTheirExpectedEffectCategories() {
         XCTAssertEqual(WeatherCondition(weatherCode: 0), .clear)
         XCTAssertEqual(WeatherCondition(weatherCode: 3), .cloudy)
@@ -82,6 +109,32 @@ final class LiveSkyModelTests: XCTestCase {
         XCTAssertEqual(WeatherCondition(weatherCode: 61), .rain)
         XCTAssertEqual(WeatherCondition(weatherCode: 71), .snow)
         XCTAssertEqual(WeatherCondition(weatherCode: 95), .thunderstorm)
+    }
+
+    func testWeatherParticlesAndLightningAreExclusiveAcrossAllSevenConditions() {
+        let cases: [(WeatherCondition, Int, Double, Int)] = [
+            (.clear, 4, 0, 30), (.partlyCloudy, 42, 0, 45), (.cloudy, 86, 0, 60),
+            (.fog, 76, 0, 90), (.rain, 88, 5, 85), (.snow, 92, 2, 80),
+            (.thunderstorm, 100, 8, 90)
+        ]
+
+        for (condition, cloud, precipitation, humidity) in cases {
+            let effects = SkyWeatherEffects(condition: condition, cloudCoverPercent: cloud,
+                                             precipitationMillimeters: precipitation,
+                                             humidityPercent: humidity)
+            XCTAssertFalse(effects.rainIntensity > 0 && effects.snowIntensity > 0,
+                           "Rain and snow particles must never overlap for \(condition)")
+            XCTAssertEqual(effects.allowsLightning, condition == .thunderstorm)
+            if condition != .rain && condition != .thunderstorm {
+                XCTAssertEqual(effects.rainIntensity, 0)
+            }
+            if condition != .snow {
+                XCTAssertEqual(effects.snowIntensity, 0)
+            }
+            if condition != .fog {
+                XCTAssertEqual(effects.fogOpacity, 0)
+            }
+        }
     }
 
     private func isoDate(_ value: String) throws -> Date {
