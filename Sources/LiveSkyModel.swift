@@ -199,6 +199,89 @@ private struct UmmahMoonResponse: Decodable {
     }
 }
 
+struct SkyTrafficEvent: Equatable {
+    let startSeconds: Double
+    let duration: Double
+    let direction: Int
+    let pathOffset: Double
+    let slot: UInt64
+    let seed: UInt64
+    let progress: Double
+
+    init(startSeconds: Double, duration: Double, direction: Int, pathOffset: Double, slot: UInt64, seed: UInt64, progress: Double = 0) {
+        self.startSeconds = startSeconds
+        self.duration = duration
+        self.direction = direction
+        self.pathOffset = pathOffset
+        self.slot = slot
+        self.seed = seed
+        self.progress = progress
+    }
+
+    func progress(at seconds: Double) -> Double? {
+        guard seconds >= startSeconds, seconds < startSeconds + duration else { return nil }
+        return SkyMath.clamp((seconds - startSeconds) / duration, 0, 1)
+    }
+
+    func random(_ salt: UInt64) -> Double {
+        SkyMath.deterministicValue(seed, slot * 19 + salt)
+    }
+}
+
+/// A deterministic schedule with fractional-second precision for smooth, testable sky traffic.
+enum SkyTrafficModel {
+    static func events(on date: Date, timeZone: TimeZone, channel: UInt64,
+                      gapRange: ClosedRange<Double>, durationRange: ClosedRange<Double>,
+                      longQuietProbability: Double, longQuietRange: ClosedRange<Double>,
+                      through seconds: Double = 86_400) -> [SkyTrafficEvent] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let dayNumber = UInt64((parts.year ?? 2026) * 10_000 + (parts.month ?? 1) * 100 + (parts.day ?? 1))
+        let seed = dayNumber &+ channel &* 0x9E37_79B9_7F4A_7C15
+        var cursor = 0.0
+        var result: [SkyTrafficEvent] = []
+        for index in 0..<4_000 {
+            let slot = UInt64(index)
+            let gapRoll = SkyMath.deterministicValue(seed, slot * 7 + 1)
+            let quietRoll = SkyMath.deterministicValue(seed, slot * 7 + 2)
+            let quietLengthRoll = SkyMath.deterministicValue(seed, slot * 7 + 3)
+            let durationRoll = SkyMath.deterministicValue(seed, slot * 7 + 4)
+            let gap = gapRange.lowerBound + gapRoll * (gapRange.upperBound - gapRange.lowerBound)
+            let extraQuiet = quietRoll < longQuietProbability
+                ? longQuietRange.lowerBound + quietLengthRoll * (longQuietRange.upperBound - longQuietRange.lowerBound)
+                : 0
+            let start = cursor + gap + extraQuiet
+            guard start <= seconds else { break }
+            let duration = durationRange.lowerBound + durationRoll * (durationRange.upperBound - durationRange.lowerBound)
+            let direction = SkyMath.deterministicValue(seed, slot * 7 + 5) < 0.34 ? -1 : 1
+            let pathOffset = SkyMath.deterministicValue(seed, slot * 7 + 6) * 2 - 1
+            result.append(SkyTrafficEvent(startSeconds: start, duration: duration, direction: direction,
+                                          pathOffset: pathOffset, slot: slot, seed: seed))
+            cursor = start + duration
+            if cursor > seconds + gapRange.upperBound { break }
+        }
+        return result
+    }
+
+    static func activeEvent(at date: Date, timeZone: TimeZone, channel: UInt64,
+                            gapRange: ClosedRange<Double>, durationRange: ClosedRange<Double>,
+                            longQuietProbability: Double, longQuietRange: ClosedRange<Double>) -> SkyTrafficEvent? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
+        let seconds = Double((parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0))
+            + Double(parts.nanosecond ?? 0) / 1_000_000_000
+        guard let event = events(on: date, timeZone: timeZone, channel: channel, gapRange: gapRange,
+                                 durationRange: durationRange, longQuietProbability: longQuietProbability,
+                                 longQuietRange: longQuietRange).first(where: { $0.progress(at: seconds) != nil }),
+              let progress = event.progress(at: seconds) else { return nil }
+        return SkyTrafficEvent(startSeconds: event.startSeconds, duration: event.duration,
+                               direction: event.direction, pathOffset: event.pathOffset,
+                               slot: event.slot, seed: event.seed, progress: progress)
+    }
+}
+
 struct SkyWeatherEffects: Equatable {
     let cloudCover: Double
     let rainIntensity: Double

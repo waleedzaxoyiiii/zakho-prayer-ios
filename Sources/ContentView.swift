@@ -31,7 +31,13 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingSettings = false
     @State private var isShowingWeatherDetails = false
-    @State private var isImmersive = false
+    @State private var isImmersive: Bool = {
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.arguments.contains("-sky-preview-immersive")
+        #else
+        return false
+        #endif
+    }()
     @State private var selectedTab: MainTab = .prayer
     @AppStorage("app.language") private var appLanguage = "en"
     @AppStorage("app.accentColor") private var appAccentColorName = AppAccentColor.gold.rawValue
@@ -253,6 +259,15 @@ struct ContentView: View {
     private var immersiveControls: some View {
         VStack {
             HStack {
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-sky-preview-immersive") {
+                    Text("SIMULATOR PREVIEW · NOT LIVE")
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.55), in: Capsule())
+                }
+                #endif
                 Spacer()
                 Button {
                     isImmersive = false

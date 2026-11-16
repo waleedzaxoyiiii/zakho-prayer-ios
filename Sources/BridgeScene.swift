@@ -9,6 +9,10 @@ struct BridgeScene: View {
 
     private let zakhoTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
+    #if targetEnvironment(simulator)
+    private let preview = SkyPreviewConfiguration(arguments: ProcessInfo.processInfo.arguments)
+    #endif
+
     var body: some View {
         GeometryReader { geometry in
             TimelineView(.animation(
@@ -33,34 +37,50 @@ struct BridgeScene: View {
     }
 
     private func sceneContent(at date: Date, size: CGSize) -> some View {
+        #if targetEnvironment(simulator)
+        let weather = preview.condition != nil ? nil : (viewModel.isWeatherStale ? nil : viewModel.weather)
+        #else
         let weather = viewModel.isWeatherStale ? nil : viewModel.weather
-        let solar = SolarPositionCalculator.position(at: date)
+        #endif
+        #if targetEnvironment(simulator)
+        let previewDate = preview.date ?? date
+        let previewCondition = preview.condition
+        let previewCloudCover = preview.cloudCoverPercent
+        let forcePreviewLightning = previewCondition == .thunderstorm
+        #else
+        let previewDate = date
+        let previewCondition: WeatherCondition? = nil
+        let previewCloudCover: Int? = nil
+        let forcePreviewLightning = false
+        #endif
+        let effectiveCondition = previewCondition ?? weather?.condition
+        let solar = SolarPositionCalculator.position(at: previewDate)
         let effects = SkyWeatherEffects(
-            condition: weather?.condition,
-            cloudCoverPercent: weather?.cloudCoverPercent,
-            precipitationMillimeters: weather?.precipitationMillimeters,
-            humidityPercent: weather?.humidityPercent
+            condition: effectiveCondition,
+            cloudCoverPercent: previewCloudCover ?? weather?.cloudCoverPercent,
+            precipitationMillimeters: (previewCondition == .rain || previewCondition == .thunderstorm) ? 5 : weather?.precipitationMillimeters,
+            humidityPercent: previewCondition == .fog ? 90 : weather?.humidityPercent
         )
-        let moon = moonModel.phase(at: date)
+        let moon = moonModel.phase(at: previewDate)
         let isDark = solar.elevationDegrees < -6
         let canShowSun = solar.elevationDegrees > -0.833
-            && (weather?.condition == nil || weather?.condition == .clear || weather?.condition == .partlyCloudy)
+            && (effectiveCondition == nil || effectiveCondition == .clear || effectiveCondition == .partlyCloudy)
             && effects.cloudCover < 0.68
         let canShowMoon = isDark && moon.illuminatedFraction > 0.035 && effects.cloudCover < 0.92
         let canShowStars = solar.elevationDegrees < -5 && effects.starsVisibility > 0.03
         let windSpeed = max(0, weather?.windSpeedKmh ?? 0)
         let windDirection = weather?.windDirectionDegrees ?? 270
         let motionEnabled = animationsEnabled && !reduceMotion && scenePhase == .active
-        let allowsAirTraffic = weather?.condition == nil
-            || weather?.condition == .clear
-            || weather?.condition == .partlyCloudy
-            || weather?.condition == .cloudy
+        let allowsAirTraffic = effectiveCondition == nil
+            || effectiveCondition == .clear
+            || effectiveCondition == .partlyCloudy
+            || effectiveCondition == .cloudy
 
         return ZStack {
             LiveSkyGradient(solar: solar, weather: weather, effects: effects)
 
             if canShowStars {
-                StarField(date: date, visibility: effects.starsVisibility)
+                StarField(date: previewDate, visibility: effects.starsVisibility)
                     .opacity(1 - SkyMath.smoothstep(-8, 1, solar.elevationDegrees))
             }
 
@@ -69,8 +89,8 @@ struct BridgeScene: View {
                 && effects.cloudCover < 0.42
                 && effects.rainIntensity == 0
                 && effects.snowIntensity == 0
-                && weather?.condition != .some(.fog) {
-                ShootingStars(date: date, timeZone: zakhoTimeZone)
+                && effectiveCondition != .some(.fog) {
+                ShootingStars(date: previewDate, timeZone: zakhoTimeZone)
                     .opacity(effects.starsVisibility)
             }
 
@@ -86,10 +106,11 @@ struct BridgeScene: View {
 
             if effects.cloudCover > 0.10 {
                 MovingCloudLayers(
-                    date: date,
+                    date: previewDate,
                     windSpeedKmh: windSpeed,
                     windDirectionDegrees: windDirection,
-                    cloudCover: effects.cloudCover
+                    cloudCover: effects.cloudCover,
+                    solarElevationDegrees: solar.elevationDegrees
                 )
                 .transition(.opacity)
             }
@@ -109,7 +130,7 @@ struct BridgeScene: View {
 
             if effects.rainIntensity > 0 {
                 WeatherParticles(
-                    date: date,
+                    date: previewDate,
                     kind: .rain,
                     intensity: effects.rainIntensity,
                     windSpeedKmh: windSpeed,
@@ -118,7 +139,7 @@ struct BridgeScene: View {
                 .transition(.opacity)
             } else if effects.snowIntensity > 0 {
                 WeatherParticles(
-                    date: date,
+                    date: previewDate,
                     kind: .snow,
                     intensity: effects.snowIntensity,
                     windSpeedKmh: windSpeed,
@@ -129,22 +150,22 @@ struct BridgeScene: View {
 
             if solar.elevationDegrees > -0.833
                 && effects.cloudCover < 0.78
-                && weather?.condition != .some(.rain)
-                && weather?.condition != .some(.snow)
-                && weather?.condition != .some(.thunderstorm)
-                && weather?.condition != .some(.fog)
+                && effectiveCondition != .some(.rain)
+                && effectiveCondition != .some(.snow)
+                && effectiveCondition != .some(.thunderstorm)
+                && effectiveCondition != .some(.fog)
                 && motionEnabled {
-                DistantBirdFlock(date: date, timeZone: zakhoTimeZone, isBright: solar.daylightWeight > 0.45)
+                DistantBirdFlock(date: previewDate, timeZone: zakhoTimeZone, isBright: solar.daylightWeight > 0.45)
                     .transition(.opacity)
             }
 
             if motionEnabled && allowsAirTraffic {
-                DistantAircraft(date: date, timeZone: zakhoTimeZone, isNight: isDark)
+                DistantAircraft(date: previewDate, timeZone: zakhoTimeZone, isNight: isDark)
                     .transition(.opacity)
             }
 
             if motionEnabled && effects.allowsLightning {
-                LightningFlash(date: date, timeZone: zakhoTimeZone, intensity: effects.stormIntensity)
+                LightningFlash(date: previewDate, timeZone: zakhoTimeZone, intensity: effects.stormIntensity, forcePreview: forcePreviewLightning)
                     .transition(.opacity)
             }
 
@@ -400,6 +421,7 @@ private struct MovingCloudLayers: View {
     let windSpeedKmh: Double
     let windDirectionDegrees: Double
     let cloudCover: Double
+    let solarElevationDegrees: Double
 
     var body: some View {
         Canvas { context, canvasSize in
@@ -409,7 +431,9 @@ private struct MovingCloudLayers: View {
                 (0.35, 0.16, 1.00, 0.27, 0.38),
                 (0.52, 0.20, 1.26, 0.10, 0.28)
             ]
-            for (layerIndex, layer) in layers.enumerated() {
+            let layerCount = cloudCover < 0.35 ? 1 : (cloudCover < 0.68 ? 2 : layers.count)
+            let puffCount = min(5, max(2, 2 + Int(cloudCover * 3.5)))
+            for (layerIndex, layer) in layers.prefix(layerCount).enumerated() {
                 let width = canvasSize.width * layer.width
                 let height = width * layer.heightScale
                 let period = Double(canvasSize.width + width * 2)
@@ -422,10 +446,14 @@ private struct MovingCloudLayers: View {
                 let verticalDrift = seconds * speed * cos(bearing) * 0.045
                 let yOffset = CGFloat(verticalDrift.truncatingRemainder(dividingBy: 34))
                 let y = canvasSize.height * layer.baseY + yOffset
-                let cloudAlpha = min(0.38, cloudCover * layer.opacity)
-                let cloudColor = Color(red: 0.87, green: 0.91, blue: 0.96).opacity(cloudAlpha)
+                let cloudAlpha = min(0.62, cloudCover * (0.62 + layer.opacity))
+                let daylight = SkyMath.smoothstep(-8, 20, solarElevationDegrees)
+                let warmth = 1 - SkyMath.smoothstep(2, 28, solarElevationDegrees)
+                let cloudColor = Color(red: 0.58 + daylight * 0.29 + warmth * 0.16,
+                                       green: 0.64 + daylight * 0.27 - warmth * 0.12,
+                                       blue: 0.72 + daylight * 0.24 - warmth * 0.18).opacity(cloudAlpha)
 
-                for puffIndex in 0..<4 {
+                for puffIndex in 0..<puffCount {
                     let puffX = x + width * CGFloat(puffIndex) * 0.21
                     let puffWidth = width * (puffIndex.isMultiple(of: 2) ? 0.40 : 0.34)
                     let puffHeight = height * (puffIndex.isMultiple(of: 2) ? 0.78 : 0.62)
@@ -529,6 +557,7 @@ private struct LightningFlash: View {
     let date: Date
     let timeZone: TimeZone
     let intensity: Double
+    var forcePreview = false
 
     var body: some View {
         let event = SkyEventSchedule.activeEvent(
@@ -584,7 +613,7 @@ private struct DistantBirdFlock: View {
                 longQuietRange: 120...540
             ) else { return }
 
-            let direction: CGFloat = event.random(1) < 0.5 ? 1 : -1
+            let direction: CGFloat = CGFloat(event.direction)
             let travel = size.width + 70
             let centerX = direction > 0
                 ? -35 + CGFloat(event.progress) * travel
@@ -630,39 +659,50 @@ private struct DistantAircraft: View {
                 longQuietRange: 150...660
             ) else { return }
 
-            let direction: CGFloat = event.random(1) < 0.5 ? 1 : -1
-            let travel = size.width + 48
-            let x = direction > 0
-                ? -24 + CGFloat(event.progress) * travel
-                : size.width + 24 - CGFloat(event.progress) * travel
-            let startY = size.height * CGFloat(0.12 + event.random(2) * 0.20)
-            let curve = CGFloat(event.random(3) - 0.5) * size.height * 0.045
-            let y = startY + sin(event.progress * .pi) * curve
-            let scale = CGFloat(0.62 + event.random(4) * 0.62)
-            let length = 12 * scale
             let lineColor = isNight ? Color.white.opacity(0.80) : Color(red: 0.14, green: 0.18, blue: 0.22).opacity(0.46)
-            let blink = sin(date.timeIntervalSince1970 * 2.1 + event.random(5) * 6) > 0.15 ? 0.92 : 0.18
+            var aircraft: [(direction: CGFloat, pathOffset: Double, progress: Double, scale: CGFloat)] = [
+                (CGFloat(event.direction), event.pathOffset, event.progress, CGFloat(0.62 + event.random(4) * 0.62))
+            ]
+            // A sparse, deterministic opposing crossing adds realism without making the sky busy.
+            if event.random(6) < 0.22 {
+                let secondaryProgress = (event.progress - 0.16) / 0.68
+                if (0...1).contains(secondaryProgress) {
+                    aircraft.append((-CGFloat(event.direction), -event.pathOffset * 0.72, secondaryProgress,
+                                     CGFloat(0.48 + event.random(7) * 0.42)))
+                }
+            }
 
-            var fuselage = Path()
-            fuselage.move(to: CGPoint(x: x - direction * length * 0.58, y: y))
-            fuselage.addLine(to: CGPoint(x: x + direction * length * 0.58, y: y))
-            context.stroke(fuselage, with: .color(lineColor), style: StrokeStyle(lineWidth: 1.15 * scale, lineCap: .round))
+            let travel = size.width + 48
+            for (aircraftIndex, plane) in aircraft.enumerated() {
+                let x = plane.direction > 0
+                    ? -24 + CGFloat(plane.progress) * travel
+                    : size.width + 24 - CGFloat(plane.progress) * travel
+                let startY = size.height * CGFloat(0.12 + (plane.pathOffset + 1) * 0.10)
+                let curve = CGFloat(plane.pathOffset) * size.height * 0.045
+                let y = startY + sin(plane.progress * .pi) * curve
+                let length = 12 * plane.scale
+                var fuselage = Path()
+                fuselage.move(to: CGPoint(x: x - plane.direction * length * 0.58, y: y))
+                fuselage.addLine(to: CGPoint(x: x + plane.direction * length * 0.58, y: y))
+                context.stroke(fuselage, with: .color(lineColor), style: StrokeStyle(lineWidth: 1.15 * plane.scale, lineCap: .round))
 
-            var wings = Path()
-            wings.move(to: CGPoint(x: x - direction * length * 0.10, y: y - 3.6 * scale))
-            wings.addLine(to: CGPoint(x: x + direction * length * 0.14, y: y + 2.7 * scale))
-            context.stroke(wings, with: .color(lineColor.opacity(0.88)), style: StrokeStyle(lineWidth: 1.0 * scale, lineCap: .round))
+                var wings = Path()
+                wings.move(to: CGPoint(x: x - plane.direction * length * 0.10, y: y - 3.6 * plane.scale))
+                wings.addLine(to: CGPoint(x: x + plane.direction * length * 0.14, y: y + 2.7 * plane.scale))
+                context.stroke(wings, with: .color(lineColor.opacity(0.88)), style: StrokeStyle(lineWidth: 1.0 * plane.scale, lineCap: .round))
 
-            var tail = Path()
-            tail.move(to: CGPoint(x: x - direction * length * 0.38, y: y - 1.8 * scale))
-            tail.addLine(to: CGPoint(x: x - direction * length * 0.28, y: y + 1.6 * scale))
-            context.stroke(tail, with: .color(lineColor.opacity(0.82)), style: StrokeStyle(lineWidth: 0.9 * scale, lineCap: .round))
+                var tail = Path()
+                tail.move(to: CGPoint(x: x - plane.direction * length * 0.38, y: y - 1.8 * plane.scale))
+                tail.addLine(to: CGPoint(x: x - plane.direction * length * 0.28, y: y + 1.6 * plane.scale))
+                context.stroke(tail, with: .color(lineColor.opacity(0.82)), style: StrokeStyle(lineWidth: 0.9 * plane.scale, lineCap: .round))
 
-            if isNight {
-                let red = Path(ellipseIn: CGRect(x: x - direction * length * 0.04, y: y - 3.8 * scale, width: 1.7 * scale, height: 1.7 * scale))
-                let green = Path(ellipseIn: CGRect(x: x + direction * length * 0.10, y: y + 2.2 * scale, width: 1.5 * scale, height: 1.5 * scale))
-                context.fill(red, with: .color(Color.red.opacity(blink)))
-                context.fill(green, with: .color(Color.green.opacity(blink * 0.82)))
+                if isNight {
+                    let blink = sin(date.timeIntervalSince1970 * 2.1 + event.random(UInt64(5 + aircraftIndex)) * 6) > 0.15 ? 0.92 : 0.18
+                    let red = Path(ellipseIn: CGRect(x: x - plane.direction * length * 0.04, y: y - 3.8 * plane.scale, width: 1.7 * plane.scale, height: 1.7 * plane.scale))
+                    let green = Path(ellipseIn: CGRect(x: x + plane.direction * length * 0.10, y: y + 2.2 * plane.scale, width: 1.5 * plane.scale, height: 1.5 * plane.scale))
+                    context.fill(red, with: .color(Color.red.opacity(blink)))
+                    context.fill(green, with: .color(Color.green.opacity(blink * 0.82)))
+                }
             }
         }
         .blur(radius: 0.12)
@@ -670,55 +710,97 @@ private struct DistantAircraft: View {
     }
 }
 
-private struct ScheduledSkyEvent {
-    let progress: Double
-    let slot: UInt64
-    let seed: UInt64
+private typealias ScheduledSkyEvent = SkyTrafficEvent
 
-    func random(_ salt: UInt64) -> Double {
-        SkyMath.deterministicValue(seed, slot * 19 + salt)
+private enum SkyEventSchedule {
+    static func activeEvent(at date: Date, timeZone: TimeZone, channel: UInt64,
+                            gapRange: ClosedRange<Double>, durationRange: ClosedRange<Double>,
+                            longQuietProbability: Double, longQuietRange: ClosedRange<Double>) -> ScheduledSkyEvent? {
+        SkyTrafficModel.activeEvent(at: date, timeZone: timeZone, channel: channel,
+                                     gapRange: gapRange, durationRange: durationRange,
+                                     longQuietProbability: longQuietProbability, longQuietRange: longQuietRange)
     }
 }
 
-private enum SkyEventSchedule {
-    static func activeEvent(
-        at date: Date,
-        timeZone: TimeZone,
-        channel: UInt64,
-        gapRange: ClosedRange<Double>,
-        durationRange: ClosedRange<Double>,
-        longQuietProbability: Double,
-        longQuietRange: ClosedRange<Double>
-    ) -> ScheduledSkyEvent? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let dayNumber = UInt64((parts.year ?? 2026) * 10_000 + (parts.month ?? 1) * 100 + (parts.day ?? 1))
-        let seed = dayNumber &+ channel &* 0x9E37_79B9_7F4A_7C15
-        let secondsToday = Double((parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0))
-        let eventLimit = min(4_000, max(1, Int(secondsToday / max(1, gapRange.lowerBound)) + 3))
-        var cursor = 0.0
+#if targetEnvironment(simulator)
+private struct SkyPreviewConfiguration {
+    let date: Date?
+    let condition: WeatherCondition?
+    let cloudCoverPercent: Int?
 
-        for index in 0..<eventLimit {
-            let slot = UInt64(index)
-            let gapRoll = SkyMath.deterministicValue(seed, slot * 7 + 1)
-            let quietRoll = SkyMath.deterministicValue(seed, slot * 7 + 2)
-            let quietLengthRoll = SkyMath.deterministicValue(seed, slot * 7 + 3)
-            let durationRoll = SkyMath.deterministicValue(seed, slot * 7 + 4)
-            let gap = gapRange.lowerBound + gapRoll * (gapRange.upperBound - gapRange.lowerBound)
-            let extraQuiet = quietRoll < longQuietProbability
-                ? longQuietRange.lowerBound + quietLengthRoll * (longQuietRange.upperBound - longQuietRange.lowerBound)
-                : 0
-            let start = cursor + gap + extraQuiet
-            let duration = durationRange.lowerBound + durationRoll * (durationRange.upperBound - durationRange.lowerBound)
-            if start > secondsToday { return nil }
-            if secondsToday < start + duration {
-                return ScheduledSkyEvent(progress: (secondsToday - start) / duration, slot: slot, seed: seed)
+    init(arguments: [String]) {
+        let timeName = arguments.value(after: "-sky-preview-time")
+        let seasonName = arguments.value(after: "-sky-preview-season") ?? "summer"
+        let weatherName = arguments.value(after: "-sky-preview-weather")
+        let dates: [String: String] = [
+            "spring": "03-21", "summer": "06-21", "autumn": "09-21", "winter": "12-21"
+        ]
+        let times: [String: String] = [
+            "night": "01:00", "dawn": "05:00", "morning": "08:00",
+            "noon": "12:30", "sunset": "19:30", "twilight": "21:00"
+        ]
+        if let monthDay = dates[seasonName], let selectedTime = timeName {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime]
+            let dayStart = formatter.date(from: "2026-\(monthDay)T00:00:00+03:00")
+            switch selectedTime {
+            case "dawn": date = dayStart.flatMap { Self.crossingDate(on: $0, elevation: -6, ascending: true) }
+            case "sunset": date = dayStart.flatMap { Self.crossingDate(on: $0, elevation: -0.833, ascending: false) }
+            case "twilight": date = dayStart.flatMap { Self.crossingDate(on: $0, elevation: -8, ascending: false) }
+            case let fixedTime where times[fixedTime] != nil:
+                date = formatter.date(from: "2026-\(monthDay)T\(times[fixedTime]!):00+03:00")
+            default: date = nil
             }
-            cursor = start + duration
-            if cursor > 86_400 { return nil }
+        } else {
+            date = nil
         }
+        switch weatherName {
+        case "clear": condition = .clear; cloudCoverPercent = 4
+        case "partlyCloudy": condition = .partlyCloudy; cloudCoverPercent = 42
+        case "cloudy": condition = .cloudy; cloudCoverPercent = 86
+        case "fog": condition = .fog; cloudCoverPercent = 76
+        case "rain": condition = .rain; cloudCoverPercent = 88
+        case "snow": condition = .snow; cloudCoverPercent = 92
+        case "thunderstorm": condition = .thunderstorm; cloudCoverPercent = 100
+        default: condition = nil; cloudCoverPercent = nil
+        }
+    }
 
+    private static func crossingDate(on dayStart: Date, elevation target: Double, ascending: Bool) -> Date? {
+        let step: TimeInterval = 60
+        var previousDate = dayStart
+        var previous = SolarPositionCalculator.position(at: previousDate).elevationDegrees
+        for offset in stride(from: step, through: 86_400, by: step) {
+            let currentDate = dayStart.addingTimeInterval(offset)
+            let current = SolarPositionCalculator.position(at: currentDate).elevationDegrees
+            let crossed = ascending
+                ? previous < target && current >= target
+                : previous > target && current <= target
+            if crossed {
+                var low = previousDate
+                var high = currentDate
+                for _ in 0..<7 {
+                    let middle = low.addingTimeInterval(high.timeIntervalSince(low) / 2)
+                    let value = SolarPositionCalculator.position(at: middle).elevationDegrees
+                    if ascending ? value < target : value > target {
+                        low = middle
+                    } else {
+                        high = middle
+                    }
+                }
+                return low.addingTimeInterval(high.timeIntervalSince(low) / 2)
+            }
+            previousDate = currentDate
+            previous = current
+        }
         return nil
     }
 }
+
+private extension Array where Element == String {
+    func value(after key: String) -> String? {
+        guard let index = firstIndex(of: key), index + 1 < count else { return nil }
+        return self[index + 1]
+    }
+}
+#endif
