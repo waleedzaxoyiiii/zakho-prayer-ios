@@ -47,6 +47,7 @@ struct SettingsView: View {
 
                     Toggle("Use 24-hour clock", isOn: $uses24HourClock)
                         .tint(Color(red: 0.82, green: 0.62, blue: 0.39))
+                        .accessibilityIdentifier("clock-format-toggle")
                         .onChange(of: uses24HourClock) { value in
                             viewModel.setClockFormat(value)
                         }
