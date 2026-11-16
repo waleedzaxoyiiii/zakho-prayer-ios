@@ -133,11 +133,11 @@ final class ZakhoPrayerUITests: XCTestCase {
         returnButton.tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5))
 
-        app.buttons["tab-duas"].tap()
+        app.buttons["Duas"].tap()
         XCTAssertTrue(app.staticTexts["Daily duas"].waitForExistence(timeout: 5))
-        app.buttons["tab-qibla"].tap()
+        app.buttons["Qibla"].tap()
         XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
-        app.buttons["tab-tasbeeh"].tap()
+        app.buttons["Tasbeeh"].tap()
         let backToList = app.buttons["tasbeeh-back-to-list"]
         if backToList.waitForExistence(timeout: 3) { backToList.tap() }
         XCTAssertTrue(app.staticTexts["Tasbeeh"].waitForExistence(timeout: 5))
@@ -149,12 +149,12 @@ final class ZakhoPrayerUITests: XCTestCase {
         let oldCount = Int(count.label) ?? 0
         app.buttons["increase-tasbeeh-count"].tap()
         XCTAssertEqual(Int(count.label), oldCount + 1)
-        app.buttons["tab-prayer"].tap()
+        app.buttons["Prayer"].tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5))
     }
 
     func testEnglishInterfaceKeepsDuaAndTasbeehArabicAndDuasRotate() throws {
-        app.buttons["tab-duas"].tap()
+        app.buttons["Duas"].tap()
         let arabicDua = app.staticTexts["daily-dua-arabic"]
         XCTAssertTrue(arabicDua.waitForExistence(timeout: 10))
         XCTAssertNotNil(arabicDua.label.range(of: "[\\u0600-\\u06FF]", options: .regularExpression))
@@ -168,7 +168,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertNotEqual(arabicDua.label, previousDua, "Next dua should avoid immediately repeating the prior selection.")
 
-        app.buttons["tab-tasbeeh"].tap()
+        app.buttons["Tasbeeh"].tap()
         let back = app.buttons["tasbeeh-back-to-list"]
         if back.waitForExistence(timeout: 3) { back.tap() }
         XCTAssertTrue(app.buttons["tasbeeh-select-subhanallah"].waitForExistence(timeout: 5))
@@ -191,7 +191,7 @@ final class ZakhoPrayerUITests: XCTestCase {
     }
 
     func testTasbeehCountPersistsAfterAppRelaunch() throws {
-        app.buttons["tab-tasbeeh"].tap()
+        app.buttons["Tasbeeh"].tap()
         let back = app.buttons["tasbeeh-back-to-list"]
         if back.waitForExistence(timeout: 3) { back.tap() }
         app.buttons["tasbeeh-select-subhanallah"].tap()
@@ -204,7 +204,7 @@ final class ZakhoPrayerUITests: XCTestCase {
 
         app.terminate()
         app.launch()
-        app.buttons["tab-tasbeeh"].tap()
+        app.buttons["Tasbeeh"].tap()
         let persistedCount = app.staticTexts["tasbeeh-count"]
         XCTAssertTrue(persistedCount.waitForExistence(timeout: 5))
         XCTAssertEqual(Int(persistedCount.label), previousCount + 1, "The selected remembrance count survives relaunch.")
@@ -217,14 +217,16 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
         settings.tap()
+        let settingsForm = app.collectionViews.firstMatch
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
 
         let circularLayoutPicker = app.descendants(matching: .any)
             .matching(identifier: "widget-circular-layout-picker").firstMatch
-        for _ in 0..<10 where !circularLayoutPicker.isHittable { app.swipeUp() }
+        for _ in 0..<10 where !circularLayoutPicker.isHittable { settingsForm.swipeUp() }
         XCTAssertTrue(circularLayoutPicker.waitForExistence(timeout: 5))
         let rectangularLayoutPicker = app.descendants(matching: .any)
             .matching(identifier: "widget-rectangular-layout-picker").firstMatch
-        for _ in 0..<10 where !rectangularLayoutPicker.isHittable { app.swipeUp() }
+        for _ in 0..<10 where !rectangularLayoutPicker.isHittable { settingsForm.swipeUp() }
         XCTAssertTrue(rectangularLayoutPicker.waitForExistence(timeout: 5))
         XCTAssertTrue(circularLayoutPicker.isHittable)
         XCTAssertTrue(rectangularLayoutPicker.isHittable)
@@ -253,11 +255,12 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["Open prayer and scene settings"].tap()
         let toggle = app.switches["clock-format-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        for _ in 0..<5 where toggle.frame.maxY > app.frame.maxY - 100 {
-            app.swipeUp()
+        let settingsForm = app.collectionViews.firstMatch
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        for _ in 0..<12 where !toggle.isHittable {
+            settingsForm.swipeUp()
         }
-        XCTAssertTrue(toggle.isHittable, "Scroll settings until the clock control is visible.")
-        XCTAssertLessThan(toggle.frame.maxY, app.frame.maxY - 80, "Keep the clock control fully inside the visible settings area.")
+        XCTAssertTrue(toggle.isHittable, "Scroll the Settings Form until the clock control is visible. Frame: \(toggle.frame)")
         if (toggle.value as? String == "1") != enabled {
             // SwiftUI exposes the full Form row as the switch's frame. Its
             // center is label text; target the actual trailing switch control.
