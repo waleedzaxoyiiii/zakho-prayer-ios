@@ -233,6 +233,26 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["settings-done"].tap()
     }
 
+    func testAccentColorNavigationScreenshotsAndPersistence() throws {
+        setAccentColor("blue")
+        assertActiveAccent("blue")
+        capture("accent-blue-prayer")
+        navigateAndCaptureFeatures(prefix: "accent-blue")
+
+        setAccentColor("rose")
+        assertActiveAccent("rose")
+        capture("accent-rose-prayer")
+        navigateAndCaptureFeatures(prefix: "accent-rose")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.scrollViews["prayer-home-screen"].waitForExistence(timeout: 15))
+        assertActiveAccent("rose")
+
+        setAccentColor("gold")
+        assertActiveAccent("gold")
+    }
+
     private func selectLanguage(_ code: String) {
         let home = app.scrollViews["prayer-home-screen"]
         XCTAssertTrue(home.waitForExistence(timeout: 15))
@@ -274,6 +294,54 @@ final class ZakhoPrayerUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         capture(enabled ? "settings-24-hour" : "settings-12-hour")
         app.buttons["Done"].tap()
+    }
+
+    private func setAccentColor(_ name: String) {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        let settings = app.buttons["open-settings"]
+        for _ in 0..<4 where !settings.isHittable { home.swipeDown() }
+        XCTAssertTrue(settings.isHittable)
+        settings.tap()
+
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        let picker = app.descendants(matching: .any)
+            .matching(identifier: "accent-color-picker").firstMatch
+        for _ in 0..<14 where !picker.isHittable { form.swipeUp() }
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "Accent picker is missing")
+        for _ in 0..<14 where !picker.isHittable { form.swipeUp() }
+        XCTAssertTrue(picker.isHittable, "Accent picker was not scrolled into view")
+        picker.tap()
+        let option = app.descendants(matching: .any)
+            .matching(identifier: "accent-option-\(name)").firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "Missing accent option: \(name)")
+        option.tap()
+        app.buttons["settings-done"].tap()
+    }
+
+    private func assertActiveAccent(_ expected: String) {
+        let active = app.descendants(matching: .any)
+            .matching(identifier: "active-accent-color").firstMatch
+        XCTAssertTrue(active.waitForExistence(timeout: 10))
+        XCTAssertEqual(active.value as? String, expected)
+    }
+
+    private func navigateAndCaptureFeatures(prefix: String) {
+        app.buttons["Duas"].tap()
+        XCTAssertTrue(app.staticTexts["Daily duas"].waitForExistence(timeout: 5))
+        capture("\(prefix)-duas")
+
+        app.buttons["Qibla"].tap()
+        XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
+        capture("\(prefix)-qibla")
+
+        app.buttons["Tasbeeh"].tap()
+        XCTAssertTrue(app.staticTexts["Tasbeeh"].waitForExistence(timeout: 5))
+        capture("\(prefix)-tasbeeh")
+
+        app.buttons["Prayer"].tap()
+        XCTAssertTrue(app.scrollViews["prayer-home-screen"].waitForExistence(timeout: 5))
     }
 
     private func assertPrayerRows(use24Hour: Bool) {
