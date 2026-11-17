@@ -87,8 +87,7 @@ struct BridgeScene: View {
         let canShowSun = solar.elevationDegrees > -0.833
             && supportsClearSky
             && effects.cloudCover < 0.68
-        let canShowMoon = isDark && supportsClearSky
-            && moon.illuminatedFraction > 0.035 && effects.cloudCover < 0.58
+        let canShowMoon = isDark && supportsClearSky && effects.cloudCover < 0.58
         let canShowStars = isDark && supportsClearSky
             && effects.cloudCover < 0.68 && effects.starsVisibility > 0.03
         let windSpeed = max(0, weather?.windSpeedKmh ?? 0)
@@ -153,7 +152,7 @@ struct BridgeScene: View {
                 }
 
                 if canShowMoon {
-                    MovingMoon(date: previewDate, timeZone: zakhoTimeZone, phase: moon, size: size)
+                    PhotoAlignedMoon(phase: moon, size: size)
                         .transition(.opacity)
                 }
 
@@ -355,32 +354,17 @@ private struct MovingSun: View {
     }
 }
 
-private struct MovingMoon: View {
-    let date: Date
-    let timeZone: TimeZone
+// BridgeNight already contains a crescent; align the live phase disk over it so the scene shows one moon.
+private struct PhotoAlignedMoon: View {
     let phase: MoonPhase
     let size: CGSize
 
     var body: some View {
-        let hour = localHour(at: date)
-        let transitHour = (12 + phase.cycleProgress * 24).truncatingRemainder(dividingBy: 24)
-        let rawHourAngle = hour - transitHour
-        let hourAngle = rawHourAngle > 12 ? rawHourAngle - 24 : rawHourAngle < -12 ? rawHourAngle + 24 : rawHourAngle
-        let x = size.width * CGFloat(SkyMath.clamp(0.5 + hourAngle / 24 * 0.82, 0.12, 0.88))
-        let y = size.height * CGFloat(0.18 + abs(hourAngle) / 12 * 0.14)
-
         MoonPhaseDisk(phase: phase)
-            .frame(width: 39, height: 39)
-            .position(x: x, y: y)
-            .shadow(color: Color(red: 0.67, green: 0.79, blue: 1).opacity(0.22), radius: 14)
+            .frame(width: 22, height: 22)
+            .position(x: size.width * 0.865, y: size.height * 0.144)
+            .shadow(color: Color(red: 0.67, green: 0.79, blue: 1).opacity(0.14), radius: 6)
             .accessibilityHidden(true)
-    }
-
-    private func localHour(at date: Date) -> Double {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
     }
 }
 
@@ -414,7 +398,7 @@ private struct MoonPhaseDisk: View {
                 .offset(x: shadowOffset)
         }
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 0.7))
+        .overlay(Circle().stroke(Color.white.opacity(0.04 + phase.illuminatedFraction * 0.14), lineWidth: 0.45))
     }
 }
 
@@ -484,12 +468,12 @@ private struct MovingCloudLayers: View {
                 (0.52, 0.20, 1.26, 0.10, 0.28)
             ]
             let layerCount = cloudCover < 0.35 ? 1 : (cloudCover < 0.68 ? 2 : layers.count)
-            let cloudCount = cloudCover < 0.35 ? 1 : (cloudCover < 0.68 ? 2 : 3)
+            let cloudCount = cloudCover < 0.35 ? 1 : 2
             let daylight = SkyMath.smoothstep(-8, 20, solarElevationDegrees)
             let warmth = 1 - SkyMath.smoothstep(2, 28, solarElevationDegrees)
             for (layerIndex, layer) in layers.prefix(layerCount).enumerated() {
                 let width = canvasSize.width * layer.width
-                let height = canvasSize.height * (0.065 + cloudCover * 0.025) * layer.heightScale / 0.19
+                let height = canvasSize.height * (0.05 + cloudCover * 0.018) * layer.heightScale / 0.19
                 let period = Double(canvasSize.width + width * 2)
                 let bearing = (windDirectionDegrees + 180 + Double(layerIndex - 1) * 9) * Double.pi / 180
                 let speed = (2.8 + min(windSpeedKmh, 55) * 0.42) * layer.speed
@@ -512,7 +496,7 @@ private struct MovingCloudLayers: View {
                         height: cloudHeight
                     )
                     let silhouette = cloudSilhouette(in: cloudRect, variation: variation)
-                    let cloudAlpha = min(0.44, cloudCover * (0.43 + layer.opacity * 0.24))
+                    let cloudAlpha = min(0.34, cloudCover * (0.24 + layer.opacity * 0.20))
                     let cloudColor = Color(
                         red: min(1, 0.54 + daylight * 0.31 + warmth * 0.10),
                         green: min(1, 0.60 + daylight * 0.27 - warmth * 0.09),
@@ -524,7 +508,7 @@ private struct MovingCloudLayers: View {
                         .opacity(cloudAlpha * 0.73)
 
                     context.drawLayer { layerContext in
-                        layerContext.addFilter(.blur(radius: 6.5))
+                        layerContext.addFilter(.blur(radius: 5.0))
                         layerContext.fill(
                             silhouette,
                             with: .linearGradient(
@@ -700,7 +684,7 @@ private struct LightningFlash: View {
                 bolt.addLine(to: CGPoint(x: x + size.width * 0.006, y: y + size.height * 0.105))
                 bolt.addLine(to: CGPoint(x: x - size.width * 0.055, y: y + size.height * 0.23))
                 context.stroke(bolt, with: .color(.white.opacity(strength)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                context.stroke(bolt, with: .color(.cyan.opacity(strength * 0.30)), style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                context.stroke(bolt, with: .color(Color(red: 0.76, green: 0.84, blue: 1).opacity(strength * 0.18)), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
             }
         }
         .blendMode(.screen)
