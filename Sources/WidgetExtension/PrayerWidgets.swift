@@ -20,6 +20,7 @@ private struct PrayerWidgetEntry: TimelineEntry {
     let date: Date
     let nextName: String
     let nextTime: String
+    let inlineNextTime: String
     let followingName: String
     let followingTime: String
     let upcoming: [WidgetPrayerTime]
@@ -35,7 +36,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
     private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
     func placeholder(in context: Context) -> PrayerWidgetEntry {
-        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
+        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
@@ -103,7 +104,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
         }
 
         guard let next = upcoming.first else {
-            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
         }
         let minutesRemaining = max(0, Int(next.1.timeIntervalSince(date) / 60))
         let hours = minutesRemaining / 60
@@ -116,7 +117,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let previousDate = previous?.1 ?? date
         let totalInterval = next.1.timeIntervalSince(previousDate)
         let progress = totalInterval > 0 ? min(1, max(0, date.timeIntervalSince(previousDate) / totalInterval)) : 0
-        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), followingName: followingName, followingTime: followingTime, upcoming: upcomingSnapshot, countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), inlineNextTime: displayPrayerTime(next.0.time, use24HourClock: false), followingName: followingName, followingTime: followingTime, upcoming: upcomingSnapshot, countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
     }
 
     private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
@@ -265,8 +266,8 @@ private struct PrayerWidgetView: View {
         case .nextPrayer:
             switch family {
             case .accessoryInline:
-                Text(inlinePrayerLabel)
-                    .accessibilityLabel(inlinePrayerLabel)
+                inlinePrayerContent
+                    .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 circularPrayerWidget
             case .accessoryRectangular:
@@ -281,8 +282,8 @@ private struct PrayerWidgetView: View {
         case .dailySchedule:
             switch family {
             case .accessoryInline:
-                Text(inlinePrayerLabel)
-                    .accessibilityLabel(inlinePrayerLabel)
+                inlinePrayerContent
+                    .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 scheduleCircularWidget
             case .accessoryRectangular:
@@ -297,8 +298,8 @@ private struct PrayerWidgetView: View {
         case .countdown:
             switch family {
             case .accessoryInline:
-                Text(inlinePrayerLabel)
-                    .accessibilityLabel(inlinePrayerLabel)
+                inlinePrayerContent
+                    .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 countdownCircularWidget
             case .accessoryRectangular:
@@ -313,8 +314,21 @@ private struct PrayerWidgetView: View {
         }
     }
 
-    private var inlinePrayerLabel: String {
-        return "\(AppLanguage.prayerName(entry.nextName)) · \(entry.nextTime)"
+    private var inlinePrayerContent: Text {
+        let name = AppLanguage.prayerName(entry.nextName)
+        let time = entry.inlineNextTime
+        switch layout {
+        case .nextPrayer:
+            return Text(Image(systemName: "moon.stars.fill")) + Text(" \(name) · \(time)")
+        case .dailySchedule:
+            return Text(Image(systemName: "clock.fill")) + Text(" \(time)  →  \(name)")
+        case .countdown:
+            return Text(Image(systemName: "bell.fill")) + Text(" \(name) — \(time)")
+        }
+    }
+
+    private var inlinePrayerAccessibilityLabel: String {
+        "\(AppLanguage.prayerName(entry.nextName)), \(entry.inlineNextTime)"
     }
 
     @ViewBuilder

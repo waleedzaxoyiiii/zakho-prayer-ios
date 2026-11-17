@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.9"' in project and 'CURRENT_PROJECT_VERSION: "11"' in project
+          assert 'MARKETING_VERSION: "1.1.10"' in project and 'CURRENT_PROJECT_VERSION: "12"' in project
 
           scene = Path("Sources/BridgeScene.swift").read_text()
           sky_model = Path("Sources/LiveSkyModel.swift").read_text()
@@ -64,6 +64,10 @@ jobs:
           widgets = Path("Sources/WidgetExtension/PrayerWidgets.swift").read_text()
           for required in ("ZakhoPrayerWidget()", "ZakhoPrayerScheduleWidget()", "ZakhoPrayerCountdownWidget()", "ZakhoWeatherWidget()", ".systemSmall", ".systemMedium", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
               assert required in widgets, f"Widget implementation is missing {required}"
+          assert "displayPrayerTime(next.0.time, use24HourClock: false)" in widgets, "Inline prayer time must remain 12-hour"
+          inline_content = widgets.split("private var inlinePrayerContent:", 1)[1].split("private var inlinePrayerAccessibilityLabel:", 1)[0]
+          for symbol in ("moon.stars.fill", "clock.fill", "bell.fill", "→", "—"):
+              assert symbol in inline_content, f"Inline prayer design is missing {symbol}"
           print("App Group, shared source membership, and Home/Lock Screen families are configured.")
           PY
 
@@ -209,8 +213,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 11' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 11' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.9' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.9' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 12' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 12' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.10' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.10' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -263,8 +267,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "11" and app.get("CFBundleShortVersionString") == "1.1.9", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "11" and widget.get("CFBundleShortVersionString") == "1.1.9", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "12" and app.get("CFBundleShortVersionString") == "1.1.10", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "12" and widget.get("CFBundleShortVersionString") == "1.1.10", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
@@ -474,7 +478,7 @@ jobs:
           mkdir -p "$DELIVERY_DIR"
           printf 'workflow_result=%s\ncommit=%s\n' "$JOB_RESULT" "$GITHUB_SHA" > "$DELIVERY_DIR/DELIVERY_STATUS.txt"
           if [[ "$JOB_RESULT" == "success" ]]; then
-            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.9-build-11-unsigned.ipa"
+            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.10-build-12-unsigned.ipa"
             cp build/sky-previews/contact-sheet.jpg "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Contact-Sheet.jpg"
             cp build/sky-previews/ZakhoPrayer-Sky-Test-Screenshots.zip "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Screenshots.zip"
           fi
@@ -499,3 +503,4 @@ jobs:
           else
             echo "The IPA is unsigned; use your own signing/installation tool if required." >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Delivery IPA packaging is handled in the dedicated step above.
