@@ -267,6 +267,8 @@ private struct PrayerWidgetView: View {
             switch family {
             case .accessoryInline:
                 inlinePrayerContent
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
                     .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 circularPrayerWidget
@@ -283,6 +285,8 @@ private struct PrayerWidgetView: View {
             switch family {
             case .accessoryInline:
                 inlinePrayerContent
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
                     .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 scheduleCircularWidget
@@ -299,6 +303,8 @@ private struct PrayerWidgetView: View {
             switch family {
             case .accessoryInline:
                 inlinePrayerContent
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
                     .accessibilityLabel(inlinePrayerAccessibilityLabel)
             case .accessoryCircular:
                 countdownCircularWidget
