@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     name: Build Zakho Prayer
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 55
 
     steps:
