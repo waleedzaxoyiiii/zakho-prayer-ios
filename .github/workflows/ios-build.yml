@@ -493,6 +493,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git reset --hard "$GITHUB_SHA"
           git switch --orphan "$BRANCH"
           git rm -rf --ignore-unmatch .
           mkdir -p deliverables
