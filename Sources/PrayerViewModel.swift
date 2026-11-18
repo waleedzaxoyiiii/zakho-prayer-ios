@@ -14,6 +14,8 @@ final class PrayerViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var weatherErrorMessage: String?
 
+    private var todayRawPrayers: [Prayer] = []
+    private var tomorrowRawPrayers: [Prayer] = []
     private var tomorrowPrayers: [Prayer] = []
     private var lastPrayerRefreshDay: Date?
     private var lastWeatherRefreshDate = Date.distantPast
@@ -81,11 +83,12 @@ final class PrayerViewModel: ObservableObject {
         lastPrayerRefreshAttemptDate = today
 
         syncSettings()
-        let offsets = prayerOffsets()
         let cachedToday = SharedPrayerSnapshotStore.load(for: today, method: method, school: school)
         let cachedTomorrow = SharedPrayerSnapshotStore.load(for: tomorrow, method: method, school: school)
-        prayers = cachedToday.map { SharedPrayerSnapshotStore.prayers(from: $0, offsets: offsets).map { Prayer(name: $0.name, time: $0.rawTime) } } ?? []
-        tomorrowPrayers = cachedTomorrow.map { SharedPrayerSnapshotStore.prayers(from: $0, offsets: offsets).map { Prayer(name: $0.name, time: $0.rawTime) } } ?? []
+        todayRawPrayers = cachedToday?.prayers.map { Prayer(name: $0.name, time: $0.rawTime) } ?? []
+        tomorrowRawPrayers = cachedTomorrow?.prayers.map { Prayer(name: $0.name, time: $0.rawTime) } ?? []
+        prayers = applyOffsets(to: todayRawPrayers)
+        tomorrowPrayers = applyOffsets(to: tomorrowRawPrayers)
         updateCountdown()
 
         let weatherTask: Task<WeatherSnapshot, Error>?
@@ -106,8 +109,10 @@ final class PrayerViewModel: ObservableObject {
             lastPrayerRefreshDay = calendar.startOfDay(for: today)
             SharedPrayerSnapshotStore.save(todayResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: today, method: method, school: school)
             SharedPrayerSnapshotStore.save(tomorrowResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: tomorrow, method: method, school: school)
-            prayers = applyOffsets(to: todayResult)
-            tomorrowPrayers = applyOffsets(to: tomorrowResult)
+            todayRawPrayers = todayResult
+            tomorrowRawPrayers = tomorrowResult
+            prayers = applyOffsets(to: todayRawPrayers)
+            tomorrowPrayers = applyOffsets(to: tomorrowRawPrayers)
             updateCountdown()
             WidgetTimelineReloader.reloadAll()
         } catch {
@@ -184,6 +189,13 @@ final class PrayerViewModel: ObservableObject {
         WidgetTimelineReloader.reloadAll()
     }
 
+    func applyPrayerTimeAdjustments() {
+        prayers = applyOffsets(to: todayRawPrayers)
+        tomorrowPrayers = applyOffsets(to: tomorrowRawPrayers)
+        updateCountdown()
+        syncSettings()
+    }
+
     func displayTime(_ time: String, use24HourClock: Bool? = nil) -> String {
         guard let date = dateForTime(time) else { return time }
         let formatter = DateFormatter()
@@ -195,17 +207,12 @@ final class PrayerViewModel: ObservableObject {
     }
 
     private func applyOffsets(to source: [Prayer]) -> [Prayer] {
-        source.map { prayer in
-            let offset = prayerOffsets()[prayer.name] ?? 0
-            guard offset != 0 else { return prayer }
-            let parts = prayer.time.split(separator: ":")
-            guard parts.count == 2,
-                  let hour = Int(parts[0]),
-                  let minute = Int(parts[1]) else {
-                return prayer
-            }
-            let adjustedMinutes = (hour * 60 + minute + offset + 24 * 60) % (24 * 60)
-            let adjustedTime = String(format: "%02d:%02d", adjustedMinutes / 60, adjustedMinutes % 60)
+        let offsets = prayerOffsets()
+        return source.map { prayer in
+            guard let adjustedTime = SharedPrayerSnapshotStore.adjustedTime(
+                prayer.time,
+                by: offsets[prayer.name] ?? 0
+            ) else { return prayer }
             return Prayer(name: prayer.name, time: adjustedTime)
         }
     }

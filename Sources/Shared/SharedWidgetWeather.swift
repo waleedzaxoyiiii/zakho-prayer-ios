@@ -275,7 +275,7 @@ enum SharedPrayerSnapshotStore {
 
     static func prayers(from snapshot: SharedPrayerSnapshot, offsets: [String: Int]) -> [SharedPrayerSnapshot.SharedPrayer] {
         snapshot.prayers.compactMap { item in
-            guard let adjusted = addingMinutes(offsets[item.name] ?? 0, to: item.rawTime) else { return nil }
+            guard let adjusted = adjustedTime(item.rawTime, by: offsets[item.name] ?? 0) else { return nil }
             return .init(name: item.name, rawTime: adjusted)
         }
     }
@@ -284,10 +284,12 @@ enum SharedPrayerSnapshotStore {
         "\(keyPrefix)\(dayKey).m\(method).s\(school)"
     }
 
-    private static func addingMinutes(_ minutes: Int, to time: String) -> String? {
+    static func adjustedTime(_ time: String, by minutes: Int) -> String? {
         let parts = time.split(separator: ":")
-        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
-        let total = (hour * 60 + minute + minutes + 1440) % 1440
+        guard parts.count == 2,
+              let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        let total = ((hour * 60 + minute + minutes) % 1440 + 1440) % 1440
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 }

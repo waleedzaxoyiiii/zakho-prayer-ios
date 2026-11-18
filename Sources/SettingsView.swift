@@ -319,6 +319,11 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .accessibilityIdentifier("prayer-offset-\(title)")
+        .onChange(of: value.wrappedValue) { _ in
+            viewModel.applyPrayerTimeAdjustments()
+            notificationManager.scheduleAfterSettingsChange()
+        }
     }
 }
 
