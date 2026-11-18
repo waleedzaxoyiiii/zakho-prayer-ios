@@ -180,13 +180,14 @@ final class PrayerViewModel: ObservableObject {
     }
 
     func syncSettings() {
-        SharedWidgetPrayerSettingsStore.save(SharedWidgetPrayerSettings(
+        let settings = SharedWidgetPrayerSettings(
             calculationMethod: UserDefaults.standard.object(forKey: "prayer.method") as? Int ?? 3,
             asrSchool: UserDefaults.standard.object(forKey: "prayer.school") as? Int ?? 0,
             uses24HourClock: UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true,
             offsetMinutes: prayerOffsets()
-        ))
-        WidgetTimelineReloader.reloadAll()
+        )
+        SharedWidgetPrayerSettingsStore.save(settings)
+        WidgetTimelineReloader.reloadPrayerTimelines()
     }
 
     func applyPrayerTimeAdjustments() {

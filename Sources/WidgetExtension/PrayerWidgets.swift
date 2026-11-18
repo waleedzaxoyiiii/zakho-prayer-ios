@@ -1292,7 +1292,7 @@ private struct ZakhoWeatherWidgetView: View {
 
 struct ZakhoPrayerWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "ZakhoPrayerWidget", provider: PrayerWidgetProvider()) { entry in
+        StaticConfiguration(kind: WidgetTimelineReloader.nextPrayerKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .nextPrayer)
         }
         .configurationDisplayName("Zakho Prayer — Next")
@@ -1303,7 +1303,7 @@ struct ZakhoPrayerWidget: Widget {
 
 struct ZakhoPrayerScheduleWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "ZakhoPrayerScheduleWidget", provider: PrayerWidgetProvider()) { entry in
+        StaticConfiguration(kind: WidgetTimelineReloader.scheduleKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .dailySchedule)
         }
         .configurationDisplayName("Zakho Prayer Schedule")
@@ -1314,7 +1314,7 @@ struct ZakhoPrayerScheduleWidget: Widget {
 
 struct ZakhoPrayerCountdownWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "ZakhoPrayerCountdownWidget", provider: PrayerWidgetProvider()) { entry in
+        StaticConfiguration(kind: WidgetTimelineReloader.countdownKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .countdown)
         }
         .configurationDisplayName("Zakho Prayer Countdown")

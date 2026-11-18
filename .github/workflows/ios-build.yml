@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.12"' in project and 'CURRENT_PROJECT_VERSION: "14"' in project
+          assert 'MARKETING_VERSION: "1.1.13"' in project and 'CURRENT_PROJECT_VERSION: "15"' in project
 
           with open("Sources/WidgetExtension/Info.plist", "rb") as source:
               widget_info = plistlib.load(source)
@@ -69,6 +69,11 @@ jobs:
           for required in ("ZakhoPrayerWidget()", "ZakhoPrayerScheduleWidget()", "ZakhoPrayerCountdownWidget()", "ZakhoWeatherWidget()", ".systemSmall", ".systemMedium", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
               assert required in widgets, f"Widget implementation is missing {required}"
           assert "displayPrayerTime(next.0.time, use24HourClock: false)" in widgets, "Inline prayer time must remain 12-hour"
+          reloader = Path("Sources/Shared/WidgetTimelineReloader.swift").read_text()
+          assert "reloadTimelines(ofKind: kind)" in reloader, "Prayer widget kinds must be explicitly reloaded"
+          assert "reloadPrayerTimelines()" in Path("Sources/PrayerViewModel.swift").read_text(), "Prayer setting changes must reload prayer widgets"
+          for kind in ("ZakhoPrayerWidget", "ZakhoPrayerScheduleWidget", "ZakhoPrayerCountdownWidget"):
+              assert kind in reloader, f"Prayer widget reload is missing {kind}"
           inline_content = widgets.split("private var inlinePrayerContent:", 1)[1].split("private var inlinePrayerAccessibilityLabel:", 1)[0]
           for symbol in ("moon.stars.fill", "clock.fill", "bell.fill", "→", "—"):
               assert symbol in inline_content, f"Inline prayer design is missing {symbol}"
@@ -217,8 +222,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 14' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 14' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.12' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.12' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 15' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 15' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.13' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.13' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -271,8 +276,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "14" and app.get("CFBundleShortVersionString") == "1.1.12", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "14" and widget.get("CFBundleShortVersionString") == "1.1.12", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "15" and app.get("CFBundleShortVersionString") == "1.1.13", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "15" and widget.get("CFBundleShortVersionString") == "1.1.13", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
@@ -482,7 +487,7 @@ jobs:
           mkdir -p "$DELIVERY_DIR"
           printf 'workflow_result=%s\ncommit=%s\n' "$JOB_RESULT" "$GITHUB_SHA" > "$DELIVERY_DIR/DELIVERY_STATUS.txt"
           if [[ "$JOB_RESULT" == "success" ]]; then
-            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.12-build-14-unsigned.ipa"
+            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.13-build-15-unsigned.ipa"
             cp build/sky-previews/contact-sheet.jpg "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Contact-Sheet.jpg"
             cp build/sky-previews/ZakhoPrayer-Sky-Test-Screenshots.zip "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Screenshots.zip"
           fi

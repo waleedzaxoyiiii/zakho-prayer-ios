@@ -60,4 +60,12 @@ final class PrayerTimeAdjustmentTests: XCTestCase {
         XCTAssertTrue(SharedWidgetPrayerSettingsStore.save(settings))
         XCTAssertEqual(SharedWidgetPrayerSettingsStore.load(), settings)
     }
+
+    func testPrayerTimelineRefreshTargetsEveryPrayerWidgetKind() {
+        XCTAssertEqual(Set(WidgetTimelineReloader.prayerWidgetKinds), [
+            "ZakhoPrayerWidget",
+            "ZakhoPrayerScheduleWidget",
+            "ZakhoPrayerCountdownWidget"
+        ])
+    }
 }
