@@ -19,6 +19,11 @@ struct PrayerCity: Codable, Equatable, Identifiable {
         return trimmedCountry.isEmpty ? name : "\(name), \(trimmedCountry)"
     }
 
+    func localizedDisplayName(for language: String) -> String {
+        guard isZakho else { return displayName }
+        return language == "ar" ? "زاخو كردستان" : "Zakho Kurdistan"
+    }
+
     var subtitle: String {
         [admin1, country].compactMap { value in
             guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

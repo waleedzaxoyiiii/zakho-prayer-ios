@@ -20,6 +20,15 @@ final class PrayerCityTests: XCTestCase {
         XCTAssertTrue(arabicZakho.isZakho)
     }
 
+    func testLocalizedDisplayNamePreservesZakhoBrandingAndOtherCityNames() {
+        let zakho = PrayerCity.defaultZakho
+        let berlin = city(id: "berlin-display", name: "Berlin", latitude: 52.52, longitude: 13.405, zone: "Europe/Berlin")
+
+        XCTAssertEqual(zakho.localizedDisplayName(for: "en"), "Zakho Kurdistan")
+        XCTAssertEqual(zakho.localizedDisplayName(for: "ar"), "زاخو كردستان")
+        XCTAssertEqual(berlin.localizedDisplayName(for: "ar"), "Berlin")
+    }
+
     func testCityTimeZonesRespectDaylightSavingTime() throws {
         let winter = try isoDate("2026-01-15T12:00:00Z")
         let summer = try isoDate("2026-07-15T12:00:00Z")

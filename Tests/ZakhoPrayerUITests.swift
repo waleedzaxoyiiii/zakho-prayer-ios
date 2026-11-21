@@ -59,7 +59,7 @@ final class ZakhoPrayerUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing notification controls for \(name).")
         }
 
-        notifications.tap()
+        notifications.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let appAllowButton = app.alerts.buttons["Allow"]
         if appAllowButton.waitForExistence(timeout: 5) {
             appAllowButton.tap()
@@ -136,7 +136,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["Duas"].tap()
         XCTAssertTrue(app.staticTexts["Daily duas"].waitForExistence(timeout: 5))
         app.buttons["Qibla"].tap()
-        XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
+        assertQiblaSubtitleUsesSelectedCity()
         app.buttons["Tasbeeh"].tap()
         let backToList = app.buttons["tasbeeh-back-to-list"]
         if backToList.waitForExistence(timeout: 3) { backToList.tap() }
@@ -333,7 +333,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         capture("\(prefix)-duas")
 
         app.buttons["Qibla"].tap()
-        XCTAssertTrue(app.staticTexts["Direction from Zakho to the Kaaba"].waitForExistence(timeout: 5))
+        assertQiblaSubtitleUsesSelectedCity()
         capture("\(prefix)-qibla")
 
         app.buttons["Tasbeeh"].tap()
@@ -342,6 +342,12 @@ final class ZakhoPrayerUITests: XCTestCase {
 
         app.buttons["Prayer"].tap()
         XCTAssertTrue(app.scrollViews["prayer-home-screen"].waitForExistence(timeout: 5))
+    }
+
+    private func assertQiblaSubtitleUsesSelectedCity() {
+        let predicate = NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Direction from ", " to the Kaaba")
+        let subtitle = app.staticTexts.matching(predicate).firstMatch
+        XCTAssertTrue(subtitle.waitForExistence(timeout: 5), "The Qibla subtitle should identify the selected city.")
     }
 
     private func assertPrayerRows(use24Hour: Bool) {

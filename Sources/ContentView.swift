@@ -397,7 +397,7 @@ struct ContentView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.city.displayName)
+                Text(viewModel.city.localizedDisplayName(for: appLanguage))
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("weather-location")
