@@ -170,18 +170,29 @@ private struct DuaItem: Identifiable {
 
 private struct QiblaPage: View {
     @Environment(\.appAccent) private var accent
+    @EnvironmentObject private var viewModel: PrayerViewModel
     @StateObject private var compass = QiblaCompassManager()
-    private let zakhoBearing = 189.75
+
+    private var qiblaBearing: Double {
+        let latitude = viewModel.city.latitude * .pi / 180
+        let longitude = viewModel.city.longitude * .pi / 180
+        let kaabaLatitude = 21.4225 * .pi / 180
+        let kaabaLongitude = 39.8262 * .pi / 180
+        let deltaLongitude = kaabaLongitude - longitude
+        let y = sin(deltaLongitude)
+        let x = cos(latitude) * tan(kaabaLatitude) - sin(latitude) * cos(deltaLongitude)
+        return (atan2(y, x) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+    }
 
     private var relativeBearing: Double {
-        guard let heading = compass.trueHeading else { return zakhoBearing }
-        return (zakhoBearing - heading + 360).truncatingRemainder(dividingBy: 360)
+        guard let heading = compass.trueHeading else { return qiblaBearing }
+        return (qiblaBearing - heading + 360).truncatingRemainder(dividingBy: 360)
     }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                FeaturePageHeader(title: "Qibla", subtitle: "Direction from Zakho to the Kaaba")
+                FeaturePageHeader(title: "Qibla", subtitle: "Direction from \(viewModel.city.displayName) to the Kaaba")
 
                 VStack(spacing: 15) {
                     ZStack {
@@ -229,12 +240,12 @@ private struct QiblaPage: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 5)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Qibla direction, \(Int(zakhoBearing.rounded())) degrees from true north")
+                    .accessibilityLabel("Qibla direction, \(Int(qiblaBearing.rounded())) degrees from true north")
 
-                    Text("\(Int(zakhoBearing.rounded()))°")
+                    Text("\(Int(qiblaBearing.rounded()))°")
                         .font(.system(size: 39, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
-                    Text(compass.trueHeading == nil ? "From true north · Zakho" : "Turn the arrow toward the Kaaba")
+                    Text(compass.trueHeading == nil ? "From true north · \(viewModel.city.name)" : "Turn the arrow toward the Kaaba")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                         Text(AppLanguage.localizedDynamic(compass.status))
@@ -260,7 +271,7 @@ private struct QiblaPage: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
 
-                Text("The live compass uses your device's heading and a brief location fix to calibrate true north. Your location is not stored or sent by the app. Prayer times and weather remain fixed to Zakho.")
+                Text("The compass uses your device's heading and a brief location fix for true north. The Qibla bearing, prayer times, and weather follow the selected city.")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.67))
                     .fixedSize(horizontal: false, vertical: true)
@@ -308,9 +319,9 @@ private final class QiblaCompassManager: NSObject, ObservableObject, CLLocationM
             manager.startUpdatingLocation()
             manager.startUpdatingHeading()
         case .denied, .restricted:
-            status = "Location access is off. You can still use the Zakho bearing shown above."
+            status = "Location access is off. You can still use the Qibla bearing shown above."
         @unknown default:
-            status = "The live compass is unavailable. Use the Zakho bearing shown above."
+            status = "The live compass is unavailable. Use the Qibla bearing shown above."
         }
     }
 
@@ -328,7 +339,7 @@ private final class QiblaCompassManager: NSObject, ObservableObject, CLLocationM
             manager.startUpdatingHeading()
         } else if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
             isRunning = false
-            status = "Location access is off. You can still use the Zakho bearing shown above."
+            status = "Location access is off. You can still use the Qibla bearing shown above."
         }
     }
 
@@ -347,7 +358,7 @@ private final class QiblaCompassManager: NSObject, ObservableObject, CLLocationM
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        status = "Compass calibration is unavailable. Use the Zakho bearing shown above."
+        status = "Compass calibration is unavailable. Use the Qibla bearing shown above."
         isRunning = false
     }
 }
@@ -447,6 +458,7 @@ private struct TasbeehPage: View {
 
 struct WeatherSourceDetails: View {
     let weather: WeatherSnapshot?
+    let city: PrayerCity
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -454,9 +466,9 @@ struct WeatherSourceDetails: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("Weather for Zakho Kurdistan", systemImage: "location.fill")
+                        Label("Weather for \(city.displayName)", systemImage: "location.fill")
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        Text("Requested location: 37.14871° N, 42.68591° E · Zakho local time (UTC+3)")
+                        Text("Requested location: \(coordinateLabel) · \(city.name) local time (\(utcOffsetLabel))")
                             .font(.system(size: 13, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
@@ -464,7 +476,7 @@ struct WeatherSourceDetails: View {
                     GroupBox("What the temperature means") {
                         VStack(alignment: .leading, spacing: 9) {
                             Text("Air temperature is the model's estimate of the air at 2 metres above ground. Feels-like (apparent temperature) is a separate calculation that factors in conditions such as wind and humidity; it is not a station thermometer reading.")
-                            Text("A fresh public measurement from the Zakho WMO station is not currently available to verify. The app therefore labels its displayed value as an estimate instead of presenting it as a live station observation.")
+                            Text("Open-Meteo provides a gridded model estimate for the selected location, based on its default model selection. It is not a measurement from a local weather station.")
                         }
                         .font(.system(size: 13, weight: .regular, design: .rounded))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -480,11 +492,11 @@ struct WeatherSourceDetails: View {
                                     Text("Feels like: \(Int(feelsLike.rounded()))°C")
                                 }
                                 if let validAt = weather.modelValidAt {
-                                    Text("Model data valid at: \(localTime(validAt)) Zakho local time")
+                                    Text("Model data valid at: \(localTime(validAt)) \(city.name) local time")
                                 } else {
                                     Text("Model data time is not provided by the source response.")
                                 }
-                                Text("Last successful update: \(weather.lastUpdated.formatted(date: .abbreviated, time: .omitted)) at \(localTime(weather.lastUpdated)) Zakho local time")
+                                Text("Last successful update: \(localDate(weather.lastUpdated)) at \(localTime(weather.lastUpdated)) \(city.name) local time")
                                 Text("Relative humidity: \(weather.humidityPercent)%")
                                 if let direction = weather.windDirectionDegrees {
                                     Text("Wind: \(Int(weather.windSpeedKmh.rounded())) km/h \(windDirection(direction))")
@@ -515,7 +527,9 @@ struct WeatherSourceDetails: View {
                             Text("Open-Meteo's default model-selection behavior is used; this response does not return one named model ID. The current value is a model-grid estimate, not a thermometer measurement.")
                                 .padding(.top, 3)
                             Link("Open-Meteo API documentation", destination: URL(string: "https://open-meteo.com/en/docs")!)
-                            Link("Zakho WMO station 40605 archive", destination: URL(string: "https://meteomanz.com/sy1?l=1&ind=40605")!)
+                            if city.isZakho {
+                                Link("Zakho WMO station 40605 archive", destination: URL(string: "https://meteomanz.com/sy1?l=1&ind=40605")!)
+                            }
                             Link("METAR regional observation API", destination: URL(string: "https://aviationweather.gov/data/api/")!)
                         }
                         .font(.system(size: 13, design: .rounded))
@@ -524,17 +538,13 @@ struct WeatherSourceDetails: View {
 
                     GroupBox("Why another app may differ") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Weather apps can use different model grids, station coverage, elevations, locations, valid times and update cycles. Compare both apps with the same pinned Zakho location and at the same time. A disagreement alone does not show which estimate is closer to the weather at a particular street.")
+                            Text("Weather apps can use different model grids, station coverage, elevations, locations, valid times and update cycles. Compare sources for the same selected location and at the same time. A disagreement alone does not show which estimate is closer to the weather at a particular street.")
                             Link("Apple WeatherKit data sources", destination: URL(string: "https://developer.apple.com/weatherkit/data-source-attribution/")!)
                         }
                         .font(.system(size: 13, design: .rounded))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    Text("A fresh public observation from registered WMO station 40605, about 3 km from Zakho's city point, was unavailable at the source check. Şırnak Airport is roughly 60 km away, so its reading is regional context only and is never passed off as Zakho's temperature.")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(18)
             }
@@ -553,9 +563,33 @@ struct WeatherSourceDetails: View {
     private func localTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: AppLanguage.identifier)
-        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
+        formatter.timeZone = city.timeZone
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)
+    }
+
+    private func localDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.identifier)
+        formatter.timeZone = city.timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+
+    private var coordinateLabel: String {
+        let latitudeDirection = city.latitude >= 0 ? "N" : "S"
+        let longitudeDirection = city.longitude >= 0 ? "E" : "W"
+        return String(format: "%.5f° %@, %.5f° %@", abs(city.latitude), latitudeDirection, abs(city.longitude), longitudeDirection)
+    }
+
+    private var utcOffsetLabel: String {
+        let seconds = city.timeZone.secondsFromGMT(for: Date())
+        let sign = seconds >= 0 ? "+" : "−"
+        let absoluteMinutes = abs(seconds) / 60
+        let hours = absoluteMinutes / 60
+        let minutes = absoluteMinutes % 60
+        return minutes == 0 ? "UTC\(sign)\(hours)" : String(format: "UTC%@%d:%02d", sign, hours, minutes)
     }
 
     private func windDirection(_ degrees: Double) -> String {

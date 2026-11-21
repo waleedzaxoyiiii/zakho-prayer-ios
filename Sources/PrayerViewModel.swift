@@ -3,8 +3,10 @@ import Combine
 
 @MainActor
 final class PrayerViewModel: ObservableObject {
+    @Published private(set) var city: PrayerCity
     @Published private(set) var prayers: [Prayer] = []
     @Published private(set) var weather: WeatherSnapshot?
+    @Published private(set) var cityBackdropPhoto: CityBackdropPhoto?
     @Published private(set) var nextPrayerName = "Fajr"
     @Published private(set) var nextPrayerTime = "--:--"
     @Published private(set) var countdown = "Loading prayer times"
@@ -14,6 +16,8 @@ final class PrayerViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var weatherErrorMessage: String?
 
+    let cityBackdropModel = CityBackdropModel()
+
     private var todayRawPrayers: [Prayer] = []
     private var tomorrowRawPrayers: [Prayer] = []
     private var tomorrowPrayers: [Prayer] = []
@@ -22,69 +26,90 @@ final class PrayerViewModel: ObservableObject {
     private var lastPrayerRefreshAttemptDate = Date.distantPast
     private var lastWeatherRefreshAttemptDate = Date.distantPast
     private var isRefreshing = false
+    private var requestGeneration = 0
     private let prayerService = PrayerService()
     private let weatherService = WeatherService()
-    private let baghdadTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
     private let weatherRefreshInterval: TimeInterval = 15 * 60
     private let weatherRetryInterval: TimeInterval = 5 * 60
     private let weatherStaleInterval: TimeInterval = 45 * 60
 
     var isWeatherStale: Bool {
-        guard let weather else { return false }
+        guard let weather, weather.cityID == city.id else { return false }
         let sourceTime = weather.modelValidAt ?? weather.lastUpdated
         return Date().timeIntervalSince(sourceTime) > weatherStaleInterval
     }
 
     init() {
-        if let cachedWeather = SharedWidgetWeatherStore.load() {
-            weather = WeatherSnapshot(
-                locationName: cachedWeather.locationName,
-                temperatureCelsius: cachedWeather.temperatureCelsius,
-                apparentTemperatureCelsius: cachedWeather.apparentTemperatureCelsius,
-                humidityPercent: cachedWeather.humidityPercent,
-                windSpeedKmh: cachedWeather.windSpeedKmh,
-                windDirectionDegrees: cachedWeather.windDirectionDegrees,
-                precipitationMillimeters: cachedWeather.precipitationMillimeters,
-                cloudCoverPercent: cachedWeather.cloudCoverPercent,
-                weatherCode: cachedWeather.weatherCode,
-                condition: WeatherCondition(weatherCode: cachedWeather.weatherCode),
-                isDay: cachedWeather.isDay,
-                highCelsius: cachedWeather.highCelsius,
-                lowCelsius: cachedWeather.lowCelsius,
-                hourlyForecast: cachedWeather.hourlyForecast,
-                sourceName: cachedWeather.sourceName ?? "Open-Meteo",
-                sourceKind: cachedWeather.sourceKind ?? "modelEstimate",
-                requestedCoordinates: cachedWeather.requestedCoordinates ?? WeatherService.requestedCoordinates,
-                resolvedCoordinates: cachedWeather.resolvedCoordinates,
-                modelValidAt: cachedWeather.modelValidAt,
-                lastUpdated: cachedWeather.lastUpdated
-            )
+        city = PrayerCityStore.load()
+        cityBackdropModel.$photo
+            .receive(on: RunLoop.main)
+            .assign(to: &$cityBackdropPhoto)
+        if let cachedWeather = SharedWidgetWeatherStore.load(for: city),
+           let snapshot = makeWeatherSnapshot(from: cachedWeather, for: city) {
+            weather = snapshot
             lastWeatherRefreshDate = cachedWeather.lastUpdated
         }
+        Task { await cityBackdropModel.load(for: city) }
+    }
+
+    @discardableResult
+    func selectCity(_ newCity: PrayerCity) async -> Bool {
+        guard newCity.hasValidCoordinates,
+              TimeZone(identifier: newCity.timeZoneIdentifier) != nil,
+              newCity != city else { return false }
+        guard PrayerCityStore.save(newCity) else { return false }
+
+        requestGeneration += 1
+        isRefreshing = false
+        isRefreshingWeather = false
+        city = newCity
+        prayers = []
+        todayRawPrayers = []
+        tomorrowRawPrayers = []
+        tomorrowPrayers = []
+        weather = nil
+        lastPrayerRefreshDay = nil
+        lastWeatherRefreshDate = .distantPast
+        lastPrayerRefreshAttemptDate = .distantPast
+        lastWeatherRefreshAttemptDate = .distantPast
+        errorMessage = nil
+        weatherErrorMessage = nil
+        nextPrayerName = "Fajr"
+        nextPrayerTime = "--:--"
+        countdown = "Loading prayer times"
+        prayerProgress = 0
+        isLoading = true
+        WidgetTimelineReloader.reloadAll()
+
+        await cityBackdropModel.load(for: newCity)
+        await refresh()
+        return true
     }
 
     func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        requestGeneration += 1
+        let generation = requestGeneration
+        let requestedCity = city
         defer {
-            isRefreshing = false
-            isLoading = false
+            if requestGeneration == generation {
+                isRefreshing = false
+                isLoading = false
+            }
         }
-
         isLoading = prayers.isEmpty
         errorMessage = nil
-
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = baghdadTimeZone
+        calendar.timeZone = requestedCity.timeZone
         let today = Date()
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let method = UserDefaults.standard.object(forKey: "prayer.method") as? Int ?? 3
         let school = UserDefaults.standard.object(forKey: "prayer.school") as? Int ?? 0
         lastPrayerRefreshAttemptDate = today
-
         syncSettings()
-        let cachedToday = SharedPrayerSnapshotStore.load(for: today, method: method, school: school)
-        let cachedTomorrow = SharedPrayerSnapshotStore.load(for: tomorrow, method: method, school: school)
+        let cachedToday = SharedPrayerSnapshotStore.load(for: today, method: method, school: school, city: requestedCity)
+        let cachedTomorrow = SharedPrayerSnapshotStore.load(for: tomorrow, method: method, school: school, city: requestedCity)
         todayRawPrayers = cachedToday?.prayers.map { Prayer(name: $0.name, time: $0.rawTime) } ?? []
         tomorrowRawPrayers = cachedTomorrow?.prayers.map { Prayer(name: $0.name, time: $0.rawTime) } ?? []
         prayers = applyOffsets(to: todayRawPrayers)
@@ -96,19 +121,19 @@ final class PrayerViewModel: ObservableObject {
             isRefreshingWeather = true
             lastWeatherRefreshAttemptDate = Date()
             weatherErrorMessage = nil
-            weatherTask = Task { try await weatherService.fetchCurrentWeather() }
+            weatherTask = Task { try await weatherService.fetchCurrentWeather(for: requestedCity) }
         } else {
             weatherTask = nil
         }
 
-        async let todayRequest = prayerService.fetchPrayers(for: today, method: method, school: school)
-        async let tomorrowRequest = prayerService.fetchPrayers(for: tomorrow, method: method, school: school)
-
+        async let todayRequest = prayerService.fetchPrayers(for: today, city: requestedCity, method: method, school: school)
+        async let tomorrowRequest = prayerService.fetchPrayers(for: tomorrow, city: requestedCity, method: method, school: school)
         do {
             let (todayResult, tomorrowResult) = try await (todayRequest, tomorrowRequest)
+            guard requestGeneration == generation, city.id == requestedCity.id else { return }
             lastPrayerRefreshDay = calendar.startOfDay(for: today)
-            SharedPrayerSnapshotStore.save(todayResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: today, method: method, school: school)
-            SharedPrayerSnapshotStore.save(tomorrowResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: tomorrow, method: method, school: school)
+            SharedPrayerSnapshotStore.save(todayResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: today, method: method, school: school, city: requestedCity)
+            SharedPrayerSnapshotStore.save(tomorrowResult.map { .init(name: $0.name, rawTime: String($0.time.prefix(5))) }, for: tomorrow, method: method, school: school, city: requestedCity)
             todayRawPrayers = todayResult
             tomorrowRawPrayers = tomorrowResult
             prayers = applyOffsets(to: todayRawPrayers)
@@ -116,58 +141,59 @@ final class PrayerViewModel: ObservableObject {
             updateCountdown()
             WidgetTimelineReloader.reloadAll()
         } catch {
-            errorMessage = "Prayer times could not be refreshed. Check your connection and try again."
+            if requestGeneration == generation {
+                errorMessage = "Prayer times could not be refreshed. Check your connection and try again."
+            }
         }
-
         if let weatherTask {
             do {
                 let snapshot = try await weatherTask.value
-                acceptWeather(snapshot)
+                if requestGeneration == generation, city.id == requestedCity.id { acceptWeather(snapshot) }
             } catch {
-                weatherErrorMessage = "Weather refresh failed. The last successful reading is kept when available."
+                if requestGeneration == generation { weatherErrorMessage = "Weather refresh failed. The last successful reading is kept when available." }
             }
-            isRefreshingWeather = false
+            if requestGeneration == generation { isRefreshingWeather = false }
         }
     }
 
     func refreshWeatherOnly() async {
         guard !isRefreshingWeather else { return }
         isRefreshingWeather = true
+        requestGeneration += 1
+        let generation = requestGeneration
+        let requestedCity = city
         lastWeatherRefreshAttemptDate = Date()
         weatherErrorMessage = nil
-        defer { isRefreshingWeather = false }
-
+        defer { if requestGeneration == generation { isRefreshingWeather = false } }
         do {
-            let snapshot = try await weatherService.fetchCurrentWeather()
+            let snapshot = try await weatherService.fetchCurrentWeather(for: requestedCity)
+            guard requestGeneration == generation, city.id == requestedCity.id else { return }
             acceptWeather(snapshot)
         } catch {
-            weatherErrorMessage = "Weather refresh failed. The last successful reading is kept when available."
+            if requestGeneration == generation { weatherErrorMessage = "Weather refresh failed. The last successful reading is kept when available." }
         }
     }
 
     private func acceptWeather(_ snapshot: WeatherSnapshot) {
+        guard snapshot.cityID == city.id, snapshot.timeZoneIdentifier == city.timeZoneIdentifier else { return }
         weather = snapshot
         weatherErrorMessage = nil
         lastWeatherRefreshDate = snapshot.lastUpdated
-        SharedWidgetWeatherStore.save(snapshot.sharedWidgetData)
+        SharedWidgetWeatherStore.save(snapshot.sharedWidgetData, for: city)
         WidgetTimelineReloader.reloadAll()
     }
 
     func tick() {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = baghdadTimeZone
+        calendar.timeZone = city.timeZone
         let now = Date()
         let needsNewDay = lastPrayerRefreshDay.map { !calendar.isDate($0, inSameDayAs: now) } ?? true
         let prayerRetryIsDue = now.timeIntervalSince(lastPrayerRefreshAttemptDate) >= weatherRetryInterval
         let weatherIsDue = now.timeIntervalSince(lastWeatherRefreshDate) >= weatherRefreshInterval
         let weatherRetryIsDue = now.timeIntervalSince(lastWeatherRefreshAttemptDate) >= weatherRetryInterval
-
         if (needsNewDay && prayerRetryIsDue) || (weatherIsDue && weatherRetryIsDue) {
-            if needsNewDay && prayerRetryIsDue {
-                Task { await refresh() }
-            } else {
-                Task { await refreshWeatherOnly() }
-            }
+            if needsNewDay && prayerRetryIsDue { Task { await refresh() } }
+            else { Task { await refreshWeatherOnly() } }
         } else {
             updateCountdown()
         }
@@ -201,19 +227,45 @@ final class PrayerViewModel: ObservableObject {
         guard let date = dateForTime(time) else { return time }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: AppLanguage.identifier)
-        formatter.timeZone = baghdadTimeZone
+        formatter.timeZone = city.timeZone
         let shouldUse24HourClock = use24HourClock ?? (UserDefaults.standard.object(forKey: "prayer.24Hour") as? Bool ?? true)
         formatter.dateFormat = shouldUse24HourClock ? "HH:mm" : "h:mm a"
         return formatter.string(from: date)
     }
 
+    private func makeWeatherSnapshot(from cached: SharedWidgetWeather, for city: PrayerCity) -> WeatherSnapshot? {
+        if let cachedCityID = cached.cityID, cachedCityID != city.id { return nil }
+        if let cachedTimeZone = cached.timeZoneIdentifier, cachedTimeZone != city.timeZoneIdentifier { return nil }
+        return WeatherSnapshot(
+            cityID: cached.cityID ?? city.id,
+            timeZoneIdentifier: cached.timeZoneIdentifier ?? city.timeZoneIdentifier,
+            locationName: cached.locationName,
+            temperatureCelsius: cached.temperatureCelsius,
+            apparentTemperatureCelsius: cached.apparentTemperatureCelsius,
+            humidityPercent: cached.humidityPercent,
+            windSpeedKmh: cached.windSpeedKmh,
+            windDirectionDegrees: cached.windDirectionDegrees,
+            precipitationMillimeters: cached.precipitationMillimeters,
+            cloudCoverPercent: cached.cloudCoverPercent,
+            weatherCode: cached.weatherCode,
+            condition: WeatherCondition(weatherCode: cached.weatherCode),
+            isDay: cached.isDay,
+            highCelsius: cached.highCelsius,
+            lowCelsius: cached.lowCelsius,
+            hourlyForecast: cached.hourlyForecast,
+            sourceName: cached.sourceName ?? "Open-Meteo",
+            sourceKind: cached.sourceKind ?? "modelEstimate",
+            requestedCoordinates: cached.requestedCoordinates ?? city.coordinatesText,
+            resolvedCoordinates: cached.resolvedCoordinates,
+            modelValidAt: cached.modelValidAt,
+            lastUpdated: cached.lastUpdated
+        )
+    }
+
     private func applyOffsets(to source: [Prayer]) -> [Prayer] {
         let offsets = prayerOffsets()
         return source.map { prayer in
-            guard let adjustedTime = SharedPrayerSnapshotStore.adjustedTime(
-                prayer.time,
-                by: offsets[prayer.name] ?? 0
-            ) else { return prayer }
+            guard let adjustedTime = SharedPrayerSnapshotStore.adjustedTime(prayer.time, by: offsets[prayer.name] ?? 0) else { return prayer }
             return Prayer(name: prayer.name, time: adjustedTime)
         }
     }
@@ -242,24 +294,17 @@ final class PrayerViewModel: ObservableObject {
             return (prayer, date)
         }
         let allCandidates = todayCandidates + tomorrowCandidates
-
-        guard let next = allCandidates
-            .filter({ $0.1 > now })
-            .min(by: { $0.1 < $1.1 }) else {
+        guard let next = allCandidates.filter({ $0.1 > now }).min(by: { $0.1 < $1.1 }) else {
             nextPrayerName = "Unavailable"
             nextPrayerTime = "--:--"
             countdown = "Prayer times unavailable"
             prayerProgress = 0
             return
         }
-
         nextPrayerName = next.0.name
         nextPrayerTime = displayTime(next.0.time)
         countdown = Self.formattedCountdown(from: now, to: next.1)
-
-        if let previous = allCandidates
-            .filter({ $0.1 <= now })
-            .max(by: { $0.1 < $1.1 }) {
+        if let previous = allCandidates.filter({ $0.1 <= now }).max(by: { $0.1 < $1.1 }) {
             let interval = next.1.timeIntervalSince(previous.1)
             prayerProgress = interval > 0 ? min(1, max(0, now.timeIntervalSince(previous.1) / interval)) : 0
         } else {
@@ -270,11 +315,9 @@ final class PrayerViewModel: ObservableObject {
     private func prayerDate(for prayer: Prayer, daysFromToday: Int) -> Date? {
         guard let baseDate = dateForTime(prayer.time) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = baghdadTimeZone
+        calendar.timeZone = city.timeZone
         let startOfToday = calendar.startOfDay(for: Date())
-        guard let targetDay = calendar.date(byAdding: .day, value: daysFromToday, to: startOfToday) else {
-            return nil
-        }
+        guard let targetDay = calendar.date(byAdding: .day, value: daysFromToday, to: startOfToday) else { return nil }
         let components = calendar.dateComponents([.hour, .minute], from: baseDate)
         guard let hour = components.hour, let minute = components.minute else { return nil }
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: targetDay)
@@ -282,13 +325,9 @@ final class PrayerViewModel: ObservableObject {
 
     private func dateForTime(_ time: String) -> Date? {
         let components = time.split(separator: ":")
-        guard components.count == 2,
-              let hour = Int(components[0]),
-              let minute = Int(components[1]) else {
-            return nil
-        }
+        guard components.count == 2, let hour = Int(components[0]), let minute = Int(components[1]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = baghdadTimeZone
+        calendar.timeZone = city.timeZone
         let start = calendar.startOfDay(for: Date())
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: start)
     }
@@ -298,7 +337,6 @@ final class PrayerViewModel: ObservableObject {
         let days = totalMinutes / (24 * 60)
         let hours = (totalMinutes % (24 * 60)) / 60
         let minutes = totalMinutes % 60
-
         if days > 0 { return "\(days)d \(hours)h \(minutes)m" }
         if hours > 0 { return "\(hours)h \(minutes)m" }
         if minutes > 0 { return "\(minutes)m" }

@@ -7,7 +7,7 @@ struct BridgeScene: View {
     @AppStorage("scene.animation") private var animationsEnabled = true
     @StateObject private var moonModel = LiveMoonModel()
 
-    private let zakhoTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+    private var cityTimeZone: TimeZone { viewModel.city.timeZone }
     private let isVisible: Bool
 
     #if targetEnvironment(simulator)
@@ -40,11 +40,11 @@ struct BridgeScene: View {
         .accessibilityHidden(true)
         .task(id: scenePhase == .active && isVisible) {
             guard scenePhase == .active && isVisible else { return }
-            await moonModel.refreshIfNeeded()
+            await moonModel.refreshIfNeeded(timeZoneIdentifier: viewModel.city.timeZoneIdentifier)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 6 * 60 * 60 * 1_000_000_000)
                 if Task.isCancelled { break }
-                await moonModel.refreshIfNeeded()
+                await moonModel.refreshIfNeeded(timeZoneIdentifier: viewModel.city.timeZoneIdentifier)
             }
         }
     }
@@ -67,7 +67,12 @@ struct BridgeScene: View {
         let forcePreviewLightning = false
         #endif
         let effectiveCondition = previewCondition ?? weather?.condition
-        let solar = SolarPositionCalculator.position(at: previewDate)
+        let solar = SolarPositionCalculator.position(
+            at: previewDate,
+            latitude: viewModel.city.latitude,
+            longitude: viewModel.city.longitude,
+            timeZone: viewModel.city.timeZone
+        )
         let backgroundAsset = SkyBackgroundAsset.name(
             condition: effectiveCondition,
             solarElevationDegrees: solar.elevationDegrees
@@ -100,14 +105,8 @@ struct BridgeScene: View {
             || effectiveCondition == .cloudy
 
         return ZStack {
-            Image(backgroundAsset)
-                .resizable()
-                .scaledToFill()
-                .frame(width: max(1, size.width), height: max(1, size.height), alignment: .center)
-                .clipped()
-                .colorMultiply(foregroundTint(elevation: solar.elevationDegrees, effects: effects))
-                .accessibilityHidden(true)
-                .id(backgroundAsset)
+            cityBackground(asset: backgroundAsset, size: size, tint: foregroundTint(elevation: solar.elevationDegrees, effects: effects))
+                .id(backgroundAsset + viewModel.city.id)
                 .transition(.opacity)
 
             LiveSkyGradient(solar: solar, condition: effectiveCondition, effects: effects)
@@ -142,7 +141,7 @@ struct BridgeScene: View {
 
                 if motionEnabled && canShowStars && supportsClearNight
                     && effects.cloudCover < 0.22 && effects.fogOpacity == 0 {
-                    ShootingStars(date: previewDate, timeZone: zakhoTimeZone)
+                    ShootingStars(date: previewDate, timeZone: cityTimeZone)
                         .opacity(effects.starsVisibility)
                 }
 
@@ -174,12 +173,12 @@ struct BridgeScene: View {
                     && effectiveCondition != .some(.snow)
                     && effectiveCondition != .some(.thunderstorm)
                     && effectiveCondition != .some(.fog) {
-                    DistantBirdFlock(date: previewDate, timeZone: zakhoTimeZone, isBright: solar.daylightWeight > 0.45)
+                    DistantBirdFlock(date: previewDate, timeZone: cityTimeZone, isBright: solar.daylightWeight > 0.45)
                         .transition(.opacity)
                 }
 
                 if motionEnabled && allowsAirTraffic {
-                    DistantAircraft(date: previewDate, timeZone: zakhoTimeZone, isNight: isDark)
+                    DistantAircraft(date: previewDate, timeZone: cityTimeZone, isNight: isDark)
                         .transition(.opacity)
                 }
             }
@@ -214,7 +213,7 @@ struct BridgeScene: View {
             }
 
             if motionEnabled && effects.allowsLightning {
-                LightningFlash(date: previewDate, timeZone: zakhoTimeZone, intensity: effects.stormIntensity, forcePreview: forcePreviewLightning)
+                LightningFlash(date: previewDate, timeZone: cityTimeZone, intensity: effects.stormIntensity, forcePreview: forcePreviewLightning)
                     .transition(.opacity)
             }
 
@@ -246,6 +245,36 @@ struct BridgeScene: View {
             green: min(1, brightness * (0.96 + daylight * 0.04)),
             blue: min(1, brightness * (1.05 - daylight * 0.05))
         )
+    }
+
+    @ViewBuilder
+    private func cityBackground(asset: String, size: CGSize, tint: Color) -> some View {
+        if !viewModel.city.isZakho, let photo = viewModel.cityBackdropPhoto {
+            AsyncImage(url: photo.imageURL) { phase in
+                Group {
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Image(asset).resizable().scaledToFill()
+                    }
+                }
+                .frame(width: max(1, size.width), height: max(1, size.height), alignment: .center)
+                .clipped()
+            }
+            .overlay {
+                LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.20)], startPoint: .top, endPoint: .bottom)
+            }
+            .colorMultiply(tint)
+            .accessibilityHidden(true)
+        } else {
+            Image(asset)
+                .resizable()
+                .scaledToFill()
+                .frame(width: max(1, size.width), height: max(1, size.height), alignment: .center)
+                .clipped()
+                .colorMultiply(tint)
+                .accessibilityHidden(true)
+        }
     }
 }
 

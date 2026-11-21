@@ -8,16 +8,18 @@ private struct WidgetPrayerTime: Identifiable {
     var id: String { name }
 }
 
-private func formattedWidgetHour(_ date: Date) -> String {
+private func formattedWidgetHour(_ date: Date, timeZoneIdentifier: String) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: AppLanguage.identifier)
-    formatter.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+    formatter.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
     formatter.dateFormat = SharedWidgetPrayerSettingsStore.load().uses24HourClock ? "HH" : "h a"
     return formatter.string(from: date)
 }
 
 private struct PrayerWidgetEntry: TimelineEntry {
     let date: Date
+    let cityName: String
+    let timeZoneIdentifier: String
     let nextName: String
     let nextTime: String
     let inlineNextTime: String
@@ -33,10 +35,9 @@ private struct PrayerWidgetEntry: TimelineEntry {
 }
 
 private struct PrayerWidgetProvider: TimelineProvider {
-    private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
-
     func placeholder(in context: Context) -> PrayerWidgetEntry {
-        PrayerWidgetEntry(date: Date(), nextName: "Open Zakho Prayer", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
+        let city = PrayerCityStore.load()
+        return PrayerWidgetEntry(date: Date(), cityName: city.displayName, timeZoneIdentifier: city.timeZoneIdentifier, nextName: "Open app", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "", shortCountdown: "--", progress: 0, today: [], weather: nil, backgroundName: "BridgeNight")
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
@@ -46,25 +47,26 @@ private struct PrayerWidgetProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerWidgetEntry>) -> Void) {
         Task {
             let now = Date()
+            let city = PrayerCityStore.load()
             let settings = SharedWidgetPrayerSettingsStore.load()
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = timeZone
+            calendar.timeZone = city.timeZone
             let baseDay = calendar.startOfDay(for: now)
             let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? baseDay
-            async let todayResult = loadOrFetchPrayers(for: now, settings: settings)
-            async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings)
-            async let weatherResult = loadOrFetchWeather()
+            async let todayResult = loadOrFetchPrayers(for: now, settings: settings, city: city)
+            async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings, city: city)
+            async let weatherResult = loadOrFetchWeather(for: city)
             let today = await todayResult
             let tomorrowPrayers = await tomorrowResult
             let weather = await weatherResult
 
             let endOfBaseDay = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? now.addingTimeInterval(30 * 60)
             var dates = (0...30).compactMap { calendar.date(byAdding: .minute, value: $0, to: now) }.filter { $0 < endOfBaseDay }
-            let boundaries = today.compactMap { prayerDate($0.time, on: now) }
-                + tomorrowPrayers.compactMap { prayerDate($0.time, on: tomorrow) }
+            let boundaries = today.compactMap { prayerDate($0.time, on: now, city: city) }
+                + tomorrowPrayers.compactMap { prayerDate($0.time, on: tomorrow, city: city) }
             dates.append(contentsOf: boundaries.filter { $0 >= now && $0 < endOfBaseDay && $0 <= now.addingTimeInterval(30 * 60) })
             let uniqueDates = Array(Set(dates.map { Int($0.timeIntervalSince1970) })).sorted().compactMap { Date(timeIntervalSince1970: TimeInterval($0)) }
-            let entries = uniqueDates.map { makeEntry(at: $0, baseDay: baseDay, nextDay: tomorrow, today: today, tomorrow: tomorrowPrayers, weather: weather, settings: settings) }
+            let entries = uniqueDates.map { makeEntry(at: $0, baseDay: baseDay, nextDay: tomorrow, today: today, tomorrow: tomorrowPrayers, weather: weather, settings: settings, city: city) }
             let lastDate = entries.last?.date ?? now.addingTimeInterval(30 * 60)
             completion(Timeline(entries: entries, policy: .after(min(lastDate, endOfBaseDay))))
         }
@@ -72,39 +74,40 @@ private struct PrayerWidgetProvider: TimelineProvider {
 
     private func makeEntry() async -> PrayerWidgetEntry {
         let now = Date()
+        let city = PrayerCityStore.load()
         let settings = SharedWidgetPrayerSettingsStore.load()
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         let baseDay = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? baseDay
-        async let todayResult = loadOrFetchPrayers(for: now, settings: settings)
-        async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings)
-        async let weatherResult = loadOrFetchWeather()
-        return makeEntry(at: now, baseDay: baseDay, nextDay: tomorrow, today: await todayResult, tomorrow: await tomorrowResult, weather: await weatherResult, settings: settings)
+        async let todayResult = loadOrFetchPrayers(for: now, settings: settings, city: city)
+        async let tomorrowResult = loadOrFetchPrayers(for: tomorrow, settings: settings, city: city)
+        async let weatherResult = loadOrFetchWeather(for: city)
+        return makeEntry(at: now, baseDay: baseDay, nextDay: tomorrow, today: await todayResult, tomorrow: await tomorrowResult, weather: await weatherResult, settings: settings, city: city)
     }
 
-    private func makeEntry(at date: Date, baseDay: Date, nextDay: Date, today: [WidgetPrayerTime], tomorrow: [WidgetPrayerTime], weather: SharedWidgetWeather?, settings: SharedWidgetPrayerSettings) -> PrayerWidgetEntry {
+    private func makeEntry(at date: Date, baseDay: Date, nextDay: Date, today: [WidgetPrayerTime], tomorrow: [WidgetPrayerTime], weather: SharedWidgetWeather?, settings: SharedWidgetPrayerSettings, city: PrayerCity) -> PrayerWidgetEntry {
         let todayCandidates = today.compactMap { prayer -> (WidgetPrayerTime, Date)? in
-            guard let prayerDate = prayerDate(prayer.time, on: baseDay) else { return nil }
+            guard let prayerDate = prayerDate(prayer.time, on: baseDay, city: city) else { return nil }
             return (prayer, prayerDate)
         }
         let tomorrowCandidates = tomorrow.compactMap { prayer -> (WidgetPrayerTime, Date)? in
-            guard let prayerDate = prayerDate(prayer.time, on: nextDay) else { return nil }
+            guard let prayerDate = prayerDate(prayer.time, on: nextDay, city: city) else { return nil }
             return (prayer, prayerDate)
         }
         let all = todayCandidates + tomorrowCandidates
         let upcoming = all.filter { $0.1 > date }.sorted(by: { $0.1 < $1.1 })
         let previous = all.filter { $0.1 <= date }.max(by: { $0.1 < $1.1 })
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         let displayedPrayers = calendar.isDate(date, inSameDayAs: baseDay) ? today : calendar.isDate(date, inSameDayAs: nextDay) ? tomorrow : []
-        let displayedToday = displayedPrayers.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock)) }
+        let displayedToday = displayedPrayers.map { WidgetPrayerTime(name: $0.name, time: displayPrayerTime($0.time, use24HourClock: settings.uses24HourClock, city: city)) }
         let upcomingSnapshot = upcoming.prefix(5).map { prayer in
-            WidgetPrayerTime(name: prayer.0.name, time: displayPrayerTime(prayer.0.time, use24HourClock: settings.uses24HourClock))
+            WidgetPrayerTime(name: prayer.0.name, time: displayPrayerTime(prayer.0.time, use24HourClock: settings.uses24HourClock, city: city))
         }
 
         guard let next = upcoming.first else {
-            return PrayerWidgetEntry(date: date, nextName: "Prayer times unavailable", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+            return PrayerWidgetEntry(date: date, cityName: city.displayName, timeZoneIdentifier: city.timeZoneIdentifier, nextName: "Prayer times unavailable", nextTime: "--:--", inlineNextTime: "--:--", followingName: "", followingTime: "--:--", upcoming: [], countdown: "Open app to retry", shortCountdown: "--", progress: 0, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date, city: city))
         }
         let minutesRemaining = max(0, Int(next.1.timeIntervalSince(date) / 60))
         let hours = minutesRemaining / 60
@@ -113,41 +116,46 @@ private struct PrayerWidgetProvider: TimelineProvider {
         let shortCountdown = hours > 0 ? "\(hours)h" : "\(minutes)m"
         let following = upcoming.dropFirst().first
         let followingName = following?.0.name ?? ""
-        let followingTime = following.map { displayPrayerTime($0.0.time, use24HourClock: settings.uses24HourClock) } ?? "--:--"
+        let followingTime = following.map { displayPrayerTime($0.0.time, use24HourClock: settings.uses24HourClock, city: city) } ?? "--:--"
         let previousDate = previous?.1 ?? date
         let totalInterval = next.1.timeIntervalSince(previousDate)
         let progress = totalInterval > 0 ? min(1, max(0, date.timeIntervalSince(previousDate) / totalInterval)) : 0
-        return PrayerWidgetEntry(date: date, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock), inlineNextTime: displayPrayerTime(next.0.time, use24HourClock: false), followingName: followingName, followingTime: followingTime, upcoming: upcomingSnapshot, countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date))
+        return PrayerWidgetEntry(date: date, cityName: city.displayName, timeZoneIdentifier: city.timeZoneIdentifier, nextName: next.0.name, nextTime: displayPrayerTime(next.0.time, use24HourClock: settings.uses24HourClock, city: city), inlineNextTime: displayPrayerTime(next.0.time, use24HourClock: false, city: city), followingName: followingName, followingTime: followingTime, upcoming: upcomingSnapshot, countdown: countdown, shortCountdown: shortCountdown, progress: progress, today: displayedToday, weather: weather, backgroundName: sceneBackground(weather: weather, date: date, city: city))
     }
 
-    private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings) async -> [WidgetPrayerTime] {
-        if let snapshot = SharedPrayerSnapshotStore.load(for: date, method: settings.calculationMethod, school: settings.asrSchool) {
+    private func loadOrFetchPrayers(for date: Date, settings: SharedWidgetPrayerSettings, city: PrayerCity) async -> [WidgetPrayerTime] {
+        if let snapshot = SharedPrayerSnapshotStore.load(for: date, method: settings.calculationMethod, school: settings.asrSchool, city: city) {
             return SharedPrayerSnapshotStore.prayers(from: snapshot, offsets: settings.offsetMinutes).map { WidgetPrayerTime(name: $0.name, time: $0.rawTime) }
         }
-        Task { await fetchAndCachePrayers(for: date, settings: settings) }
+        Task { await fetchAndCachePrayers(for: date, settings: settings, city: city) }
         return []
     }
 
-    private func fetchAndCachePrayers(for date: Date, settings: SharedWidgetPrayerSettings) async {
+    private func fetchAndCachePrayers(for date: Date, settings: SharedWidgetPrayerSettings, city: PrayerCity) async {
         guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier) else { return }
-        let dayKey = SharedPrayerSnapshotStore.dayKey(for: date)
-        let attemptKey = "widget.prayer.fetch.lastAttempt.\(dayKey).m\(settings.calculationMethod).s\(settings.asrSchool)"
+        let dayKey = SharedPrayerSnapshotStore.dayKey(for: date, timeZone: city.timeZone)
+        let attemptKey = "widget.prayer.fetch.lastAttempt.\(city.cacheKey).\(dayKey).m\(settings.calculationMethod).s\(settings.asrSchool)"
         if let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
            Date().timeIntervalSince(lastAttempt) < 5 * 60 { return }
         defaults.set(Date(), forKey: attemptKey)
 
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.timeZone = timeZone
+        formatter.timeZone = city.timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "dd-MM-yyyy"
         var components = URLComponents()
         components.scheme = "https"
         components.host = "api.aladhan.com"
         components.path = "/v1/timings/\(formatter.string(from: date))"
-        components.queryItems = [URLQueryItem(name: "latitude", value: "37.1445"), URLQueryItem(name: "longitude", value: "42.6856"), URLQueryItem(name: "method", value: String(settings.calculationMethod)), URLQueryItem(name: "school", value: String(settings.asrSchool))]
+        components.queryItems = [
+            URLQueryItem(name: "latitude", value: String(city.latitude)),
+            URLQueryItem(name: "longitude", value: String(city.longitude)),
+            URLQueryItem(name: "method", value: String(settings.calculationMethod)),
+            URLQueryItem(name: "school", value: String(settings.asrSchool))
+        ]
         guard let url = components.url else { return }
         do {
             var request = URLRequest(url: url)
@@ -159,7 +167,7 @@ private struct PrayerWidgetProvider: TimelineProvider {
                 guard let value = decoded.data.timings[name] else { return nil }
                 return .init(name: name, rawTime: String(value.prefix(5)))
             }
-            if SharedPrayerSnapshotStore.save(raw, for: date, method: settings.calculationMethod, school: settings.asrSchool) {
+            if SharedPrayerSnapshotStore.save(raw, for: date, method: settings.calculationMethod, school: settings.asrSchool, city: city) {
                 WidgetCenter.shared.reloadAllTimelines()
             }
         } catch {
@@ -167,23 +175,23 @@ private struct PrayerWidgetProvider: TimelineProvider {
         }
     }
 
-    private func loadOrFetchWeather() async -> SharedWidgetWeather? {
-        if let fresh = SharedWidgetWeatherStore.cachedWeather(maxAge: 20 * 60) { return fresh }
-        scheduleWeatherRefreshIfAllowed()
-        return SharedWidgetWeatherStore.load()
+    private func loadOrFetchWeather(for city: PrayerCity) async -> SharedWidgetWeather? {
+        if let fresh = SharedWidgetWeatherStore.cachedWeather(for: city, maxAge: 20 * 60) { return fresh }
+        scheduleWeatherRefreshIfAllowed(for: city)
+        return SharedWidgetWeatherStore.load(for: city)
     }
 
-    private func scheduleWeatherRefreshIfAllowed() {
+    private func scheduleWeatherRefreshIfAllowed(for city: PrayerCity) {
         guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier) else { return }
-        let attemptKey = "widget.weather.fetch.lastAttempt"
+        let attemptKey = "widget.weather.fetch.lastAttempt.\(city.cacheKey)"
         if let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
            Date().timeIntervalSince(lastAttempt) < 5 * 60 { return }
         defaults.set(Date(), forKey: attemptKey)
 
         Task {
             do {
-                let refreshed = try await WeatherService().fetchCurrentWeather()
-                if SharedWidgetWeatherStore.save(refreshed.sharedWidgetData) {
+                let refreshed = try await WeatherService().fetchCurrentWeather(for: city)
+                if SharedWidgetWeatherStore.save(refreshed.sharedWidgetData, for: city) {
                     WidgetCenter.shared.reloadAllTimelines()
                 }
             } catch {
@@ -192,34 +200,34 @@ private struct PrayerWidgetProvider: TimelineProvider {
         }
     }
 
-    private func displayPrayerTime(_ time: String, use24HourClock: Bool) -> String {
+    private func displayPrayerTime(_ time: String, use24HourClock: Bool, city: PrayerCity) -> String {
         let parts = time.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return time }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: Date())) else { return time }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: AppLanguage.identifier)
-        formatter.timeZone = timeZone
+        formatter.timeZone = city.timeZone
         formatter.dateFormat = use24HourClock ? "HH:mm" : "h:mm a"
         return formatter.string(from: date)
     }
 
-    private func prayerDate(_ time: String, on day: Date) -> Date? {
+    private func prayerDate(_ time: String, on day: Date, city: PrayerCity) -> Date? {
         let parts = time.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: day))
     }
 
-    private func sceneBackground(weather: SharedWidgetWeather?, date: Date) -> String {
+    private func sceneBackground(weather: SharedWidgetWeather?, date: Date, city: PrayerCity) -> String {
         if let code = weather?.weatherCode,
            (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) {
             return "BridgeRain"
         }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         let hour = calendar.component(.hour, from: date)
         let isDay = weather?.isDay ?? (6..<18).contains(hour)
         if !isDay { return "BridgeNight" }
@@ -418,7 +426,7 @@ private struct PrayerWidgetView: View {
             LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.76)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                    Text(entry.cityName.uppercased())
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(0.9)
                     Spacer(minLength: 2)
@@ -500,7 +508,7 @@ private struct PrayerWidgetView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                        Text(entry.cityName.uppercased())
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .tracking(1.2)
                             .foregroundStyle(.white.opacity(0.72))
@@ -742,7 +750,7 @@ private struct PrayerWidgetView: View {
             LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0.68)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"), systemImage: "location.fill")
+                    Label(entry.cityName.uppercased(), systemImage: "location.fill")
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1)
                     Spacer(minLength: 2)
@@ -843,7 +851,7 @@ private struct PrayerWidgetView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("ZAKHO PRAYER")
+                        Text(entry.cityName.uppercased())
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .tracking(1.5)
                             .foregroundStyle(.white.opacity(0.70))
@@ -874,7 +882,7 @@ private struct PrayerWidgetView: View {
 
         HStack(spacing: 8) {
             if entry.today.isEmpty {
-                Text("Open Zakho Prayer to load today’s prayer times.")
+                Text("Open the app to load today's prayer times.")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.80))
                     } else {
@@ -911,7 +919,7 @@ private struct PrayerWidgetView: View {
 
     private func hourlyForecastCell(_ hour: SharedWeatherHour) -> some View {
         VStack(spacing: 5) {
-            Text(formattedWidgetHour(hour.time))
+            Text(formattedWidgetHour(hour.time, timeZoneIdentifier: entry.timeZoneIdentifier))
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.78))
             Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
@@ -983,7 +991,7 @@ private struct ZakhoWeatherWidgetView: View {
             weatherBackground
             if let weather = entry.weather {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                    Text(entry.cityName.uppercased())
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1.2)
                         .foregroundStyle(.white.opacity(0.82))
@@ -1025,7 +1033,7 @@ private struct ZakhoWeatherWidgetView: View {
             if let weather = entry.weather {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان"))
+                        Text(entry.cityName)
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.82))
                         Text("LOCAL WEATHER ESTIMATE · OPEN-METEO")
@@ -1065,7 +1073,7 @@ private struct ZakhoWeatherWidgetView: View {
                         } else {
                             ForEach(Array(weather.hourlyForecast.prefix(4))) { hour in
                                 HStack(spacing: 5) {
-                                    Text(formattedWidgetHour(hour.time))
+                                    Text(formattedWidgetHour(hour.time, timeZoneIdentifier: entry.timeZoneIdentifier))
                                         .frame(width: 38, alignment: .leading)
                                     Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
                                         .foregroundStyle(AppAccentColor.widgetColor)
@@ -1095,7 +1103,7 @@ private struct ZakhoWeatherWidgetView: View {
                 VStack(alignment: .leading, spacing: 13) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(AppLanguage.text(english: "ZAKHO KURDISTAN", arabic: "زاخو كردستان"))
+                            Text(entry.cityName.uppercased())
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .tracking(1.3)
                                 .foregroundStyle(.white.opacity(0.76))
@@ -1137,7 +1145,7 @@ private struct ZakhoWeatherWidgetView: View {
                         HStack(spacing: 0) {
                             ForEach(Array(weather.hourlyForecast.prefix(6))) { hour in
                                 VStack(spacing: 6) {
-                                    Text(formattedWidgetHour(hour.time))
+                                    Text(formattedWidgetHour(hour.time, timeZoneIdentifier: entry.timeZoneIdentifier))
                                         .font(.system(size: 10, weight: .medium, design: .rounded))
                                         .foregroundStyle(.white.opacity(0.78))
                                     Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
@@ -1195,13 +1203,13 @@ private struct ZakhoWeatherWidgetView: View {
                         .fontWeight(.semibold)
                 }
                 .font(.system(size: 17, weight: .medium, design: .rounded))
-                Text(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان"))
+                Text(entry.cityName)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                 Text(WeatherCondition(weatherCode: weather.weatherCode).title)
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             } else {
-                Text("Open Zakho Prayer for weather")
+                Text("Open the app for weather")
                     .font(.caption)
             }
         }
@@ -1209,9 +1217,9 @@ private struct ZakhoWeatherWidgetView: View {
 
     private var inlineLockScreen: some View {
         if let weather = entry.weather {
-            Text("\(AppLanguage.text(english: "Zakho Kurdistan", arabic: "زاخو كردستان")) · \(Int(weather.temperatureCelsius.rounded()))° · \(WeatherCondition(weatherCode: weather.weatherCode).title)")
+            Text("\(entry.cityName) · \(Int(weather.temperatureCelsius.rounded()))° · \(WeatherCondition(weatherCode: weather.weatherCode).title)")
         } else {
-            Text("Zakho weather unavailable")
+            Text("Weather unavailable")
         }
     }
 
@@ -1237,7 +1245,7 @@ private struct ZakhoWeatherWidgetView: View {
             Image(systemName: "cloud.sun.fill")
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(AppAccentColor.widgetColor)
-            Text("Open Zakho Prayer")
+            Text("Open the app")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
             Text("to load live weather")
                 .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -1276,15 +1284,15 @@ private struct ZakhoWeatherWidgetView: View {
         let validAt = weather.modelValidAt ?? weather.lastUpdated
         let isStale = Date().timeIntervalSince(validAt) > 45 * 60
         return AppLanguage.text(
-            english: "\(isStale ? "STALE · " : "")Valid \(localTime(validAt)) · updated \(localTime(weather.lastUpdated)) Zakho local time",
-            arabic: "\(isStale ? "قراءة قديمة · " : "")صالحة عند \(localTime(validAt)) · حُدّثت \(localTime(weather.lastUpdated)) بالتوقيت المحلي لزاخو"
+            english: "\(isStale ? "STALE · " : "")Valid \(localTime(validAt, timeZoneIdentifier: entry.timeZoneIdentifier)) · updated \(localTime(weather.lastUpdated, timeZoneIdentifier: entry.timeZoneIdentifier)) local time",
+            arabic: "\(isStale ? "قراءة قديمة · " : "")صالحة عند \(localTime(validAt, timeZoneIdentifier: entry.timeZoneIdentifier)) · حُدّثت \(localTime(weather.lastUpdated, timeZoneIdentifier: entry.timeZoneIdentifier)) بالتوقيت المحلي"
         )
     }
 
-    private func localTime(_ date: Date) -> String {
+    private func localTime(_ date: Date, timeZoneIdentifier: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: AppLanguage.identifier)
-        formatter.timeZone = TimeZone(identifier: "Asia/Baghdad")
+        formatter.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)
     }

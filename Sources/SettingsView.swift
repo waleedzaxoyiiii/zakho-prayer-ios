@@ -27,12 +27,57 @@ struct SettingsView: View {
     @AppStorage("prayer.offset.Isha") private var ishaOffset = 0
 
     @State private var isApplying = false
+    @State private var showingCityPicker = false
 
     private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button {
+                        showingCityPicker = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "globe.americas.fill")
+                                .foregroundStyle(accent)
+                                .frame(width: 25)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(viewModel.city.displayName)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text("\(viewModel.city.timeZoneIdentifier) · \(viewModel.city.coordinatesText)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .accessibilityIdentifier("choose-city")
+                    if let photo = viewModel.cityBackdropPhoto {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(appLanguage == "ar" ? "صورة الخلفية: " + photo.creditLine : "Background photo: " + photo.creditLine)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if let pageURL = photo.pageURL {
+                                Link(appLanguage == "ar" ? "المصدر والترخيص" : "Photo source and license", destination: pageURL)
+                                    .font(.caption)
+                            }
+                            if let licenseURL = photo.licenseURL {
+                                Link(photo.license ?? "License", destination: licenseURL)
+                                    .font(.caption)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(appLanguage == "ar" ? "الموقع" : "Location")
+                } footer: {
+                    Text(appLanguage == "ar" ? "تتغير مواقيت الصلاة والطقس والوقت المحلي والخلفية عند اختيار مدينة أخرى." : "Prayer times, weather, local time, and the background follow the selected city.")
+                }
+
                 Section("Language") {
                     Picker("App language", selection: $appLanguage) {
                         Text("English").tag("en").accessibilityIdentifier("language-option-en")
@@ -131,6 +176,16 @@ struct SettingsView: View {
                     .accessibilityIdentifier("widget-rectangular-layout-picker")
                 }
 
+                Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
+                    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.14"
+                    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "16"
+                    Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
+                        .font(.footnote.weight(.semibold))
+                    Text(appLanguage == "ar" ? "إضافة البحث عن المدن عالميًا وربط الصلاة والطقس والوقت المحلي والخلفية بالمدينة المختارة." : "Search cities worldwide and adapt prayer times, weather, local time, and the background to your selected city.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section {
                     Button {
                         Task {
@@ -156,6 +211,12 @@ struct SettingsView: View {
                     .disabled(isApplying)
                     .listRowBackground(accent.opacity(0.25))
                 }
+            }
+            .sheet(isPresented: $showingCityPicker) {
+                CityPickerView()
+                    .environmentObject(viewModel)
+                    .environmentObject(notificationManager)
+                    .environment(\.colorScheme, .dark)
             }
             .scrollContentBackground(.hidden)
             .background(Color(red: 0.035, green: 0.06, blue: 0.10))

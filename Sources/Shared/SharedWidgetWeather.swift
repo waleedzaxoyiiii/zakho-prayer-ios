@@ -65,12 +65,12 @@ enum AppLanguage {
             "A compass sensor is not available on this device.": "مستشعر البوصلة غير متاح على هذا الجهاز.",
             "Allow location while using the app to calibrate true north.": "اسمح باستخدام الموقع أثناء استعمال التطبيق لمعايرة الشمال الحقيقي.",
             "Calibrating true north…": "جارٍ معايرة الشمال الحقيقي…",
-            "Location access is off. You can still use the Zakho bearing shown above.": "الوصول إلى الموقع متوقف. لا يزال بإمكانك استخدام اتجاه زاخو الموضح أعلاه.",
-            "The live compass is unavailable. Use the Zakho bearing shown above.": "البوصلة المباشرة غير متاحة. استخدم اتجاه زاخو الموضح أعلاه.",
+            "Location access is off. You can still use the Qibla bearing shown above.": "الوصول إلى الموقع متوقف. لا يزال بإمكانك استخدام اتجاه القبلة الموضح أعلاه.",
+            "The live compass is unavailable. Use the Qibla bearing shown above.": "البوصلة المباشرة غير متاحة. استخدم اتجاه القبلة الموضح أعلاه.",
             "Move away from magnets and recalibrate the compass.": "ابتعد عن المغناطيسات ثم أعد معايرة البوصلة.",
             "Waiting for a location fix to calibrate true north…": "بانتظار تحديد الموقع لمعايرة الشمال الحقيقي…",
             "Live compass · true north": "بوصلة مباشرة · الشمال الحقيقي",
-            "Compass calibration is unavailable. Use the Zakho bearing shown above.": "معايرة البوصلة غير متاحة. استخدم اتجاه زاخو الموضح أعلاه.",
+            "Compass calibration is unavailable. Use the Qibla bearing shown above.": "معايرة البوصلة غير متاحة. استخدم اتجاه القبلة الموضح أعلاه.",
             "iOS will ask for permission when you enable prayer reminders.": "سيطلب iOS الإذن عند تفعيل تذكيرات الصلاة.",
             "Notifications are off in iPhone Settings. Reminders are paused until you allow them.": "الإشعارات متوقفة في إعدادات iPhone. أُوقفت التذكيرات حتى تسمح بها.",
             "Prayer reminders are off. iOS provisional permission delivers quietly when enabled.": "تذكيرات الصلاة متوقفة. عند تفعيلها، يسلّمها إذن iOS المؤقت بصمت.",
@@ -92,6 +92,15 @@ enum AppLanguage {
             "Thunderstorm": "عاصفة رعدية"
         ]
         if let translated = fixed[value] { return translated }
+        let updatingPrefix = "Updating the next "
+        let updatingSuffix = " prayer reminders…"
+        if value.hasPrefix(updatingPrefix), value.hasSuffix(updatingSuffix) {
+            let details = value.dropFirst(updatingPrefix.count).dropLast(updatingSuffix.count)
+            let parts = String(details).components(separatedBy: " days of ")
+            if parts.count == 2 {
+                return "جارٍ تحديث تذكيرات الصلاة في \(parts[1]) للأيام الـ\(parts[0]) القادمة…"
+            }
+        }
         if value.hasPrefix("Scheduled ") {
             let numbers = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
             if numbers.count >= 3 {
@@ -141,34 +150,56 @@ struct SharedWidgetWeather: Codable, Equatable {
     let requestedCoordinates: String?
     let resolvedCoordinates: String?
     let modelValidAt: Date?
+    var cityID: String? = nil
+    var timeZoneIdentifier: String? = nil
 }
 
 enum SharedWidgetWeatherStore {
     static let appGroupIdentifier = "group.com.waleedzaxoy.zakhoprayer"
-    static let weatherKey = "widget.weather.snapshot.v2"
-    private static let legacyWeatherKey = "widget.weather.snapshot.v1"
+    private static let weatherKeyPrefix = "widget.weather.snapshot.v3."
+    private static let legacyWeatherKey = "widget.weather.snapshot.v2"
+    private static let oldestWeatherKey = "widget.weather.snapshot.v1"
 
     static func load() -> SharedWidgetWeather? {
+        load(for: PrayerCityStore.load())
+    }
+
+    static func load(for city: PrayerCity) -> SharedWidgetWeather? {
         guard let defaults = UserDefaults(suiteName: appGroupIdentifier) else { return nil }
-        if let data = defaults.data(forKey: weatherKey), let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data) {
+        if let data = defaults.data(forKey: weatherKeyPrefix + city.cacheKey),
+           let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data),
+           weather.cityID == city.id,
+           weather.timeZoneIdentifier == city.timeZoneIdentifier {
             return weather
         }
-        if let data = defaults.data(forKey: legacyWeatherKey), let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data) {
-            return weather
+        guard city.isZakho else { return nil }
+        for key in [legacyWeatherKey, oldestWeatherKey] {
+            if let data = defaults.data(forKey: key),
+               let weather = try? JSONDecoder().decode(SharedWidgetWeather.self, from: data),
+               weather.cityID == nil || weather.cityID == city.id {
+                return weather
+            }
         }
         return nil
     }
 
     @discardableResult
     static func save(_ weather: SharedWidgetWeather) -> Bool {
-        guard let defaults = UserDefaults(suiteName: appGroupIdentifier),
+        save(weather, for: PrayerCityStore.load())
+    }
+
+    @discardableResult
+    static func save(_ weather: SharedWidgetWeather, for city: PrayerCity) -> Bool {
+        guard weather.cityID == city.id,
+              weather.timeZoneIdentifier == city.timeZoneIdentifier,
+              let defaults = UserDefaults(suiteName: appGroupIdentifier),
               let data = try? JSONEncoder().encode(weather) else { return false }
-        defaults.set(data, forKey: weatherKey)
+        defaults.set(data, forKey: weatherKeyPrefix + city.cacheKey)
         return true
     }
 
-    static func cachedWeather(maxAge: TimeInterval, now: Date = Date()) -> SharedWidgetWeather? {
-        guard let weather = load() else { return nil }
+    static func cachedWeather(for city: PrayerCity = PrayerCityStore.load(), maxAge: TimeInterval, now: Date = Date()) -> SharedWidgetWeather? {
+        guard let weather = load(for: city) else { return nil }
         let age = now.timeIntervalSince(weather.lastUpdated)
         return age >= 0 && age <= maxAge ? weather : nil
     }
@@ -188,6 +219,17 @@ struct SharedPrayerSnapshot: Codable, Equatable {
     let calculationMethod: Int
     let asrSchool: Int
     let prayers: [SharedPrayer]
+    let cityID: String?
+    let timeZoneIdentifier: String?
+
+    init(dayKey: String, calculationMethod: Int, asrSchool: Int, prayers: [SharedPrayer], cityID: String? = nil, timeZoneIdentifier: String? = nil) {
+        self.dayKey = dayKey
+        self.calculationMethod = calculationMethod
+        self.asrSchool = asrSchool
+        self.prayers = prayers
+        self.cityID = cityID
+        self.timeZoneIdentifier = timeZoneIdentifier
+    }
 
     struct SharedPrayer: Codable, Equatable {
         let name: String
@@ -234,42 +276,40 @@ enum SharedWidgetAppearanceStore {
 }
 
 enum SharedPrayerSnapshotStore {
-    private static let keyPrefix = "widget.prayer.snapshot.v1."
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
-        return calendar
-    }()
+    private static let keyPrefix = "widget.prayer.snapshot.v2."
+    private static let legacyKeyPrefix = "widget.prayer.snapshot.v1."
 
-    static func dayKey(for date: Date) -> String {
+    static func dayKey(for date: Date, timeZone: TimeZone = PrayerCity.defaultZakho.timeZone) -> String {
         let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
     }
 
-    static func load(for date: Date, method: Int, school: Int) -> SharedPrayerSnapshot? {
-        load(dayKey: dayKey(for: date), method: method, school: school)
+    static func load(for date: Date, method: Int, school: Int, city: PrayerCity = .defaultZakho) -> SharedPrayerSnapshot? {
+        load(dayKey: dayKey(for: date, timeZone: city.timeZone), method: method, school: school, city: city)
     }
 
-    static func load(dayKey: String, method: Int, school: Int) -> SharedPrayerSnapshot? {
+    static func load(dayKey: String, method: Int, school: Int, city: PrayerCity = .defaultZakho) -> SharedPrayerSnapshot? {
         guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier),
-              let data = defaults.data(forKey: key(for: dayKey, method: method, school: school)) else { return nil }
+              let data = defaults.data(forKey: key(for: dayKey, method: method, school: school, city: city)) ?? legacyData(for: defaults, dayKey: dayKey, method: method, school: school, city: city) else { return nil }
         guard let snapshot = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: data),
               snapshot.dayKey == dayKey,
               snapshot.calculationMethod == method,
-              snapshot.asrSchool == school else { return nil }
+              snapshot.asrSchool == school,
+              snapshot.cityID == nil ? city.isZakho : snapshot.cityID == city.id,
+              snapshot.timeZoneIdentifier == nil ? city.isZakho : snapshot.timeZoneIdentifier == city.timeZoneIdentifier else { return nil }
         return snapshot
     }
 
     @discardableResult
-    static func save(_ prayers: [SharedPrayerSnapshot.SharedPrayer], for date: Date, method: Int, school: Int) -> Bool {
-        let snapshot = SharedPrayerSnapshot(dayKey: dayKey(for: date), calculationMethod: method, asrSchool: school, prayers: prayers)
+    static func save(_ prayers: [SharedPrayerSnapshot.SharedPrayer], for date: Date, method: Int, school: Int, city: PrayerCity = .defaultZakho) -> Bool {
+        let snapshot = SharedPrayerSnapshot(dayKey: dayKey(for: date, timeZone: city.timeZone), calculationMethod: method, asrSchool: school, prayers: prayers, cityID: city.id, timeZoneIdentifier: city.timeZoneIdentifier)
         guard let defaults = UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier),
               let data = try? JSONEncoder().encode(snapshot) else { return false }
-        defaults.set(data, forKey: key(for: snapshot.dayKey, method: method, school: school))
+        defaults.set(data, forKey: key(for: snapshot.dayKey, method: method, school: school, city: city))
         return true
     }
 
@@ -280,8 +320,13 @@ enum SharedPrayerSnapshotStore {
         }
     }
 
-    private static func key(for dayKey: String, method: Int, school: Int) -> String {
-        "\(keyPrefix)\(dayKey).m\(method).s\(school)"
+    private static func key(for dayKey: String, method: Int, school: Int, city: PrayerCity) -> String {
+        "\(keyPrefix)\(city.cacheKey).\(dayKey).m\(method).s\(school)"
+    }
+
+    private static func legacyData(for defaults: UserDefaults, dayKey: String, method: Int, school: Int, city: PrayerCity) -> Data? {
+        guard city.isZakho else { return nil }
+        return defaults.data(forKey: "\(legacyKeyPrefix)\(dayKey).m\(method).s\(school)")
     }
 
     static func adjustedTime(_ time: String, by minutes: Int) -> String? {

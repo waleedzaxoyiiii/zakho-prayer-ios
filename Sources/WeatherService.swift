@@ -1,6 +1,8 @@
 import Foundation
 
 struct WeatherSnapshot: Equatable {
+    let cityID: String
+    let timeZoneIdentifier: String
     let locationName: String
     let temperatureCelsius: Double
     let apparentTemperatureCelsius: Double?
@@ -44,19 +46,15 @@ struct WeatherSnapshot: Equatable {
             sourceKind: sourceKind,
             requestedCoordinates: requestedCoordinates,
             resolvedCoordinates: resolvedCoordinates,
-            modelValidAt: modelValidAt
+            modelValidAt: modelValidAt,
+            cityID: cityID,
+            timeZoneIdentifier: timeZoneIdentifier
         )
     }
 }
 
 enum WeatherCondition: Equatable {
-    case clear
-    case partlyCloudy
-    case cloudy
-    case fog
-    case rain
-    case snow
-    case thunderstorm
+    case clear, partlyCloudy, cloudy, fog, rain, snow, thunderstorm
 
     var title: String {
         switch self {
@@ -84,41 +82,27 @@ enum WeatherCondition: Equatable {
 
     init(weatherCode: Int) {
         switch weatherCode {
-        case 0:
-            self = .clear
-        case 1...2:
-            self = .partlyCloudy
-        case 3:
-            self = .cloudy
-        case 45, 48:
-            self = .fog
-        case 51...67, 80...82:
-            self = .rain
-        case 71...77, 85...86:
-            self = .snow
-        case 95...99:
-            self = .thunderstorm
-        default:
-            self = .cloudy
+        case 0: self = .clear
+        case 1...2: self = .partlyCloudy
+        case 3: self = .cloudy
+        case 45, 48: self = .fog
+        case 51...67, 80...82: self = .rain
+        case 71...77, 85...86: self = .snow
+        case 95...99: self = .thunderstorm
+        default: self = .cloudy
         }
     }
 }
 
 struct WeatherService {
-    static let latitude = 37.14871
-    static let longitude = 42.68591
-    static let requestedCoordinates = "37.14871, 42.68591"
-
-    private let baghdadTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
-
-    func fetchCurrentWeather() async throws -> WeatherSnapshot {
+    func fetchCurrentWeather(for city: PrayerCity = .defaultZakho) async throws -> WeatherSnapshot {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "api.open-meteo.com"
         components.path = "/v1/forecast"
         components.queryItems = [
-            URLQueryItem(name: "latitude", value: String(Self.latitude)),
-            URLQueryItem(name: "longitude", value: String(Self.longitude)),
+            URLQueryItem(name: "latitude", value: String(city.latitude)),
+            URLQueryItem(name: "longitude", value: String(city.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover"),
             URLQueryItem(name: "hourly", value: "temperature_2m,weather_code,precipitation_probability"),
             URLQueryItem(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
@@ -126,9 +110,8 @@ struct WeatherService {
             URLQueryItem(name: "temperature_unit", value: "celsius"),
             URLQueryItem(name: "wind_speed_unit", value: "kmh"),
             URLQueryItem(name: "precipitation_unit", value: "mm"),
-            URLQueryItem(name: "timezone", value: "Asia/Baghdad")
+            URLQueryItem(name: "timezone", value: city.timeZoneIdentifier)
         ]
-
         guard let url = components.url else { throw WeatherServiceError.invalidURL }
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
@@ -139,9 +122,9 @@ struct WeatherService {
         }
 
         let payload = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
-        guard payload.timezone == "Asia/Baghdad",
-              abs(payload.latitude - Self.latitude) < 0.1,
-              abs(payload.longitude - Self.longitude) < 0.1,
+        guard payload.timezone == city.timeZoneIdentifier,
+              abs(payload.latitude - city.latitude) < 0.1,
+              abs(payload.longitude - city.longitude) < 0.1,
               payload.currentUnits.temperature2m == "°C",
               payload.currentUnits.apparentTemperature == "°C",
               payload.currentUnits.relativeHumidity2m == "%",
@@ -153,10 +136,11 @@ struct WeatherService {
         }
 
         let fetchedAt = Date()
-        let hourlyForecast = makeHourlyForecast(from: payload.hourly, notBefore: fetchedAt)
-        let resolvedCoordinates = String(format: "%.5f, %.5f", payload.latitude, payload.longitude)
+        let hourlyForecast = makeHourlyForecast(from: payload.hourly, city: city, notBefore: fetchedAt)
         return WeatherSnapshot(
-            locationName: "Zakho Kurdistan",
+            cityID: city.id,
+            timeZoneIdentifier: city.timeZoneIdentifier,
+            locationName: city.displayName,
             temperatureCelsius: payload.current.temperature2m,
             apparentTemperatureCelsius: payload.current.apparentTemperature,
             humidityPercent: payload.current.relativeHumidity2m,
@@ -172,31 +156,30 @@ struct WeatherService {
             hourlyForecast: hourlyForecast,
             sourceName: "Open-Meteo",
             sourceKind: "modelEstimate",
-            requestedCoordinates: Self.requestedCoordinates,
-            resolvedCoordinates: resolvedCoordinates,
-            modelValidAt: parseDataTime(payload.current.time),
+            requestedCoordinates: city.coordinatesText,
+            resolvedCoordinates: String(format: "%.5f, %.5f", payload.latitude, payload.longitude),
+            modelValidAt: parseDataTime(payload.current.time, city: city),
             lastUpdated: fetchedAt
         )
     }
 
-    private func parseDataTime(_ value: String) -> Date? {
+    private func parseDataTime(_ value: String, city: PrayerCity) -> Date? {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = baghdadTimeZone
+        formatter.timeZone = city.timeZone
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
         return formatter.date(from: value)
     }
 
-    private func makeHourlyForecast(from hourly: OpenMeteoResponse.HourlyWeather?, notBefore: Date) -> [SharedWeatherHour] {
+    private func makeHourlyForecast(from hourly: OpenMeteoResponse.HourlyWeather?, city: PrayerCity, notBefore: Date) -> [SharedWeatherHour] {
         guard let hourly else { return [] }
         let count = min(hourly.time.count, min(hourly.temperature2m.count, min(hourly.weatherCode.count, hourly.precipitationProbability.count)))
         guard count > 0 else { return [] }
-
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = baghdadTimeZone
+        formatter.timeZone = city.timeZone
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
 
         var result: [SharedWeatherHour] = []
@@ -225,13 +208,8 @@ private struct OpenMeteoResponse: Decodable {
     let daily: DailyWeather?
 
     enum CodingKeys: String, CodingKey {
-        case latitude
-        case longitude
-        case timezone
-        case current
+        case latitude, longitude, timezone, current, hourly, daily
         case currentUnits = "current_units"
-        case hourly
-        case daily
     }
 
     struct CurrentWeather: Decodable {
@@ -245,9 +223,8 @@ private struct OpenMeteoResponse: Decodable {
         let windDirection10m: Double
         let precipitation: Double
         let cloudCover: Int
-
         enum CodingKeys: String, CodingKey {
-            case time
+            case time, precipitation
             case temperature2m = "temperature_2m"
             case apparentTemperature = "apparent_temperature"
             case relativeHumidity2m = "relative_humidity_2m"
@@ -255,7 +232,6 @@ private struct OpenMeteoResponse: Decodable {
             case isDay = "is_day"
             case windSpeed10m = "wind_speed_10m"
             case windDirection10m = "wind_direction_10m"
-            case precipitation
             case cloudCover = "cloud_cover"
         }
     }
@@ -268,14 +244,13 @@ private struct OpenMeteoResponse: Decodable {
         let windDirection10m: String
         let precipitation: String
         let cloudCover: String
-
         enum CodingKeys: String, CodingKey {
+            case precipitation
             case temperature2m = "temperature_2m"
             case apparentTemperature = "apparent_temperature"
             case relativeHumidity2m = "relative_humidity_2m"
             case windSpeed10m = "wind_speed_10m"
             case windDirection10m = "wind_direction_10m"
-            case precipitation
             case cloudCover = "cloud_cover"
         }
     }
@@ -285,7 +260,6 @@ private struct OpenMeteoResponse: Decodable {
         let temperature2m: [Double]
         let weatherCode: [Int]
         let precipitationProbability: [Int?]
-
         enum CodingKeys: String, CodingKey {
             case time
             case temperature2m = "temperature_2m"
@@ -297,7 +271,6 @@ private struct OpenMeteoResponse: Decodable {
     struct DailyWeather: Decodable {
         let temperature2mMax: [Double]
         let temperature2mMin: [Double]
-
         enum CodingKeys: String, CodingKey {
             case temperature2mMax = "temperature_2m_max"
             case temperature2mMin = "temperature_2m_min"

@@ -45,9 +45,9 @@ struct ContentView: View {
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
 
     private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
+    private var cityTimeZone: TimeZone { viewModel.city.timeZone }
 
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
-    private let zakhoTimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
 
     var body: some View {
         ZStack {
@@ -78,7 +78,8 @@ struct ContentView: View {
         .task {
             AppAccentColor.syncWidgets(named: appAccentColorName)
             WidgetCenter.shared.reloadAllTimelines()
-            await viewModel.refresh()
+            let selectedCurrentLocation = await requestFirstLaunchAccess()
+            if !selectedCurrentLocation { await viewModel.refresh() }
             await notificationManager.refreshScheduleIfEnabled()
         }
         .onReceive(minuteTicker) { _ in
@@ -104,12 +105,35 @@ struct ContentView: View {
                 .environment(\.colorScheme, .dark)
         }
         .sheet(isPresented: $isShowingWeatherDetails) {
-            WeatherSourceDetails(weather: viewModel.weather)
+            WeatherSourceDetails(weather: viewModel.weather, city: viewModel.city)
                 .tint(accent)
                 .environment(\.appAccent, accent)
         }
         .animation(.easeInOut(duration: 0.22), value: isImmersive)
         .animation(.easeInOut(duration: 0.20), value: selectedTab)
+    }
+
+    @MainActor
+    private func requestFirstLaunchAccess() async -> Bool {
+        let defaults = UserDefaults.standard
+        let key = "app.first-run-access-requested.v1"
+        guard !defaults.bool(forKey: key) else { return false }
+        defaults.set(true, forKey: key)
+
+        let notificationsAllowed = await notificationManager.requestAuthorizationIfNeeded()
+        if PrayerCityStore.hasSavedCity {
+            if notificationsAllowed {
+                defaults.set(true, forKey: "prayer.notifications.enabled")
+            }
+            return false
+        }
+
+        guard let currentCity = try? await CurrentLocationCityService().resolve(language: appLanguage),
+              await viewModel.selectCity(currentCity) else { return false }
+        if notificationsAllowed {
+            defaults.set(true, forKey: "prayer.notifications.enabled")
+        }
+        return true
     }
 
     @ViewBuilder
@@ -196,14 +220,14 @@ struct ContentView: View {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: appLanguage)
-        formatter.timeZone = zakhoTimeZone
+        formatter.timeZone = cityTimeZone
         formatter.dateFormat = appLanguage == "ar" ? "EEEE، d MMMM" : "EEEE, MMMM d"
         return formatter.string(from: Date())
     }
 
     private var greeting: String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zakhoTimeZone
+        calendar.timeZone = cityTimeZone
         switch calendar.component(.hour, from: Date()) {
         case 5..<12: return AppLanguage.text(english: "Good morning", arabic: "صباح الخير")
         case 12..<17: return AppLanguage.text(english: "Good afternoon", arabic: "نهارك سعيد")
@@ -219,7 +243,7 @@ struct ContentView: View {
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("contextual-greeting")
-                Text("DALAL BRIDGE  ·  ZAKHO KURDISTAN")
+                Text(viewModel.city.isZakho ? "DALAL BRIDGE  ·  ZAKHO KURDISTAN" : viewModel.city.displayName.uppercased())
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .tracking(1.1)
                     .foregroundStyle(.white.opacity(0.72))
@@ -373,7 +397,7 @@ struct ContentView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Zakho Kurdistan")
+                Text(viewModel.city.displayName)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("weather-location")
@@ -462,7 +486,7 @@ struct ContentView: View {
     private func localTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: appLanguage)
-        formatter.timeZone = zakhoTimeZone
+        formatter.timeZone = cityTimeZone
         formatter.dateFormat = "h:mm a"
         return formatter.string(from: date)
     }
@@ -471,7 +495,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("TODAY IN ZAKHO KURDISTAN")
+                    Text(viewModel.city.isZakho ? "TODAY IN ZAKHO KURDISTAN" : "TODAY IN \(viewModel.city.displayName.uppercased())")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .tracking(1.4)
                         .foregroundStyle(.white.opacity(0.70))

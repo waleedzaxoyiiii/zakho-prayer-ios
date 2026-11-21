@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.13"' in project and 'CURRENT_PROJECT_VERSION: "15"' in project
+          assert 'MARKETING_VERSION: "1.1.14"' in project and 'CURRENT_PROJECT_VERSION: "16"' in project
 
           with open("Sources/WidgetExtension/Info.plist", "rb") as source:
               widget_info = plistlib.load(source)
@@ -153,7 +153,7 @@ jobs:
             -resultBundlePath build/simulator-validation/ZakhoPrayerUITests.xcresult \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Test solar, lunar, and weather effects
+      - name: Test city time zones, prayer snapshots, solar, lunar, and weather effects
         run: |
           xcodebuild test \
             -project ZakhoPrayer.xcodeproj \
@@ -222,8 +222,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 15' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 15' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.13' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.13' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 16' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 16' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.14' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.14' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -276,8 +276,8 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "15" and app.get("CFBundleShortVersionString") == "1.1.13", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "15" and widget.get("CFBundleShortVersionString") == "1.1.13", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "16" and app.get("CFBundleShortVersionString") == "1.1.14", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "16" and widget.get("CFBundleShortVersionString") == "1.1.14", "Widget version metadata is invalid"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
@@ -487,7 +487,7 @@ jobs:
           mkdir -p "$DELIVERY_DIR"
           printf 'workflow_result=%s\ncommit=%s\n' "$JOB_RESULT" "$GITHUB_SHA" > "$DELIVERY_DIR/DELIVERY_STATUS.txt"
           if [[ "$JOB_RESULT" == "success" ]]; then
-            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.13-build-15-unsigned.ipa"
+            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.14-build-16-unsigned.ipa"
             cp build/sky-previews/contact-sheet.jpg "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Contact-Sheet.jpg"
             cp build/sky-previews/ZakhoPrayer-Sky-Test-Screenshots.zip "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Screenshots.zip"
           fi

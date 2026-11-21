@@ -16,9 +16,9 @@ struct SolarPosition: Equatable {
 enum SolarPositionCalculator {
     static func position(
         at date: Date,
-        latitude: Double = WeatherService.latitude,
-        longitude: Double = WeatherService.longitude,
-        timeZone: TimeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
+        latitude: Double = PrayerCity.defaultZakho.latitude,
+        longitude: Double = PrayerCity.defaultZakho.longitude,
+        timeZone: TimeZone = PrayerCity.defaultZakho.timeZone
     ) -> SolarPosition {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -152,7 +152,7 @@ final class LiveMoonModel: ObservableObject {
         return lunation.phase(at: date)
     }
 
-    func refreshIfNeeded(at date: Date = Date()) async {
+    func refreshIfNeeded(at date: Date = Date(), timeZoneIdentifier: String = "UTC") async {
         if let lunation,
            date.timeIntervalSince(lunation.receivedAt) < 18 * 60 * 60,
            date < lunation.nextNewMoonUTC {
@@ -166,7 +166,7 @@ final class LiveMoonModel: ObservableObject {
         let instant = ISO8601DateFormatter().string(from: date)
         components.queryItems = [
             URLQueryItem(name: "date", value: instant),
-            URLQueryItem(name: "timezone", value: "Asia/Baghdad")
+            URLQueryItem(name: "timezone", value: TimeZone(identifier: timeZoneIdentifier) == nil ? "UTC" : timeZoneIdentifier)
         ]
         guard let url = components.url else { return }
 

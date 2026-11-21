@@ -47,7 +47,6 @@ final class PrayerNotificationManager: ObservableObject {
     @Published private(set) var isScheduling = false
 
     private let notificationCenter = UNUserNotificationCenter.current()
-    private let timeZone = TimeZone(identifier: "Asia/Baghdad") ?? .current
     private let prayerService = PrayerService()
     private let delegate = PrayerNotificationPresentationDelegate()
     private var scheduleRevision = 0
@@ -93,11 +92,12 @@ final class PrayerNotificationManager: ObservableObject {
     func scheduleTestNotification(after delaySeconds: Int) async {
         guard await requestAuthorizationIfNeeded() else { return }
 
+        let city = PrayerCityStore.load()
         let allowedDelays = [5, 10, 30, 60, 120]
         let delay = allowedDelays.contains(delaySeconds) ? delaySeconds : 10
         let content = UNMutableNotificationContent()
-        content.title = AppLanguage.text(english: "Zakho Prayer", arabic: "صلاة زاخو")
-        content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver Zakho Prayer alerts.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـ iPhone تسليم تنبيهات صلاة زاخو.")
+        content.title = AppLanguage.text(english: "\(city.name) Prayer", arabic: "صلاة \(city.name)")
+        content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver \(city.name) Prayer alerts.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـ iPhone تسليم تنبيهات صلاة \(city.name).")
         content.threadIdentifier = "prayer-reminders"
         if soundsEnabled && authorizationStatus == .authorized {
             content.sound = .default
@@ -167,6 +167,7 @@ final class PrayerNotificationManager: ObservableObject {
         defer { isScheduling = false }
 
         let defaults = UserDefaults.standard
+        let city = PrayerCityStore.load()
         let method = defaults.object(forKey: "prayer.method") as? Int ?? 3
         let school = defaults.object(forKey: "prayer.school") as? Int ?? 0
         let offsets = Dictionary(uniqueKeysWithValues: Self.prayerNames.map {
@@ -174,21 +175,23 @@ final class PrayerNotificationManager: ObservableObject {
         })
 
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = city.timeZone
         let startDate = calendar.startOfDay(for: Date())
-        statusDescription = "Updating the next \(Self.lookAheadDays) days of Zakho prayer reminders…"
+        statusDescription = "Updating the next \(Self.lookAheadDays) days of \(city.name) prayer reminders…"
 
         do {
             let days = try await prayerService.fetchCalendar(
                 startingAt: startDate,
                 dayCount: Self.lookAheadDays,
+                city: city,
                 method: method,
                 school: school
             )
-            guard revision == scheduleRevision else { return }
+            guard revision == scheduleRevision, isCurrent(city) else { return }
 
-            let plans = makePlans(days: days, offsets: offsets, defaults: defaults, now: Date())
+            let plans = makePlans(days: days, offsets: offsets, defaults: defaults, now: Date(), timeZone: city.timeZone)
             let existing = await notificationCenter.pendingNotificationRequests()
+            guard revision == scheduleRevision, isCurrent(city) else { return }
             let nonPrayerRequestCount = existing.filter { !$0.identifier.hasPrefix(Self.identifierPrefix) }.count
             let capacity = max(0, min(Self.safePendingLimit, 64 - nonPrayerRequestCount))
             let selectedPlans = Array(plans.prefix(capacity))
@@ -199,10 +202,14 @@ final class PrayerNotificationManager: ObservableObject {
 
             var installedCount = 0
             var failedCount = 0
+            var installedIdentifiers: [String] = []
             for plan in selectedPlans {
-                guard revision == scheduleRevision else { return }
+                guard revision == scheduleRevision, isCurrent(city) else {
+                    notificationCenter.removePendingNotificationRequests(withIdentifiers: installedIdentifiers)
+                    return
+                }
                 let content = UNMutableNotificationContent()
-                content.title = AppLanguage.text(english: "Zakho Prayer", arabic: "صلاة زاخو")
+                content.title = AppLanguage.text(english: "\(city.name) Prayer", arabic: "صلاة \(city.name)")
                 content.body = plan.body
                 content.threadIdentifier = "prayer-reminders"
                 content.userInfo = ["prayer": plan.prayerName]
@@ -210,12 +217,13 @@ final class PrayerNotificationManager: ObservableObject {
                     content.sound = .default
                 }
                 var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: plan.fireDate)
-                components.timeZone = timeZone
+                components.timeZone = city.timeZone
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 let request = UNNotificationRequest(identifier: plan.identifier, content: content, trigger: trigger)
                 do {
                     try await notificationCenter.add(request)
                     installedCount += 1
+                    installedIdentifiers.append(plan.identifier)
                 } catch {
                     failedCount += 1
                 }
@@ -236,7 +244,7 @@ final class PrayerNotificationManager: ObservableObject {
                 statusDescription = "\(installedCount) reminders scheduled for the next \(Self.lookAheadDays) days. iOS Focus, Silent mode and volume may affect delivery."
             }
         } catch {
-            guard revision == scheduleRevision else { return }
+            guard revision == scheduleRevision, isCurrent(city) else { return }
             statusDescription = "Could not refresh prayer reminders. Existing scheduled alerts are kept; open the app while online to retry."
             await updateScheduledCount()
         }
@@ -246,7 +254,7 @@ final class PrayerNotificationManager: ObservableObject {
         authorizationStatus == .authorized || authorizationStatus == .provisional || authorizationStatus == .ephemeral
     }
 
-    private func makePlans(days: [PrayerDay], offsets: [String: Int], defaults: UserDefaults, now: Date) -> [ReminderPlan] {
+    private func makePlans(days: [PrayerDay], offsets: [String: Int], defaults: UserDefaults, now: Date, timeZone: TimeZone) -> [ReminderPlan] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         var plans: [ReminderPlan] = []
@@ -291,6 +299,11 @@ final class PrayerNotificationManager: ObservableObject {
             }
         }
         return plans.sorted { $0.fireDate < $1.fireDate }
+    }
+
+    private func isCurrent(_ city: PrayerCity) -> Bool {
+        let current = PrayerCityStore.load()
+        return current.id == city.id && current.timeZoneIdentifier == city.timeZoneIdentifier
     }
 
     private func updateScheduledCount() async {
