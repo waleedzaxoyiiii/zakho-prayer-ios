@@ -68,7 +68,7 @@ jobs:
           widgets = Path("Sources/WidgetExtension/PrayerWidgets.swift").read_text()
           for required in ("ZakhoPrayerWidget()", "ZakhoPrayerScheduleWidget()", "ZakhoPrayerCountdownWidget()", "ZakhoWeatherWidget()", ".systemSmall", ".systemMedium", ".systemLarge", ".accessoryInline", ".accessoryCircular", ".accessoryRectangular"):
               assert required in widgets, f"Widget implementation is missing {required}"
-          assert "displayPrayerTime(next.0.time, use24HourClock: false)" in widgets, "Inline prayer time must remain 12-hour"
+          assert "displayPrayerTime(next.0.time, use24HourClock: false, city: city)" in widgets, "Inline prayer time must remain 12-hour"
           reloader = Path("Sources/Shared/WidgetTimelineReloader.swift").read_text()
           assert "reloadTimelines(ofKind: kind)" in reloader, "Prayer widget kinds must be explicitly reloaded"
           assert "reloadPrayerTimelines()" in Path("Sources/PrayerViewModel.swift").read_text(), "Prayer setting changes must reload prayer widgets"
