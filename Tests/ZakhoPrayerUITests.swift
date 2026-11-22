@@ -53,11 +53,21 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["schedule-test-notification"].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "test-notification-delay").firstMatch.exists)
         XCTAssertTrue(app.buttons["Quick setup for all prayers"].exists)
+        let settingsForm = app.collectionViews.firstMatch
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
         for name in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] {
             let row = app.descendants(matching: .any)
                 .matching(identifier: "prayer-reminder-row-\(name)").firstMatch
+            for _ in 0..<12 where !row.exists {
+                settingsForm.swipeUp()
+            }
             XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing notification controls for \(name).")
         }
+
+        for _ in 0..<12 where !notifications.isHittable {
+            settingsForm.swipeDown()
+        }
+        XCTAssertTrue(notifications.isHittable, "Return to the top of notification settings before toggling reminders.")
 
         notifications.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let appAllowButton = app.alerts.buttons["Allow"]
