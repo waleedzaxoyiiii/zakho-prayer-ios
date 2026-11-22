@@ -222,8 +222,9 @@ final class ZakhoPrayerUITests: XCTestCase {
         let subhanAllah = app.buttons["tasbeeh-select-subhanallah"]
         XCTAssertTrue(subhanAllah.waitForExistence(timeout: 5))
         subhanAllah.tap()
-        let count = app.staticTexts["tasbeeh-count"]
-        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tasbeeh-back-to-list"].waitForExistence(timeout: 5), "Selecting a remembrance opens its counter screen.")
+        let count = tasbeehCountElement()
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "The counter value is exposed with its stable accessibility identifier.")
         let oldCount = Int(count.label) ?? 0
         app.buttons["increase-tasbeeh-count"].tap()
         XCTAssertEqual(Int(count.label), oldCount + 1)
@@ -298,8 +299,9 @@ final class ZakhoPrayerUITests: XCTestCase {
         if back.waitForExistence(timeout: 3) { back.tap() }
         app.buttons["tasbeeh-select-subhanallah"].tap()
 
-        let count = app.staticTexts["tasbeeh-count"]
-        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tasbeeh-back-to-list"].waitForExistence(timeout: 5), "Selecting a remembrance opens its counter screen.")
+        let count = tasbeehCountElement()
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "The counter value is exposed with its stable accessibility identifier.")
         let previousCount = Int(count.label) ?? 0
         app.buttons["increase-tasbeeh-count"].tap()
         XCTAssertEqual(Int(count.label), previousCount + 1)
@@ -307,8 +309,9 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.terminate()
         app.launch()
         app.buttons["Tasbeeh"].tap()
-        let persistedCount = app.staticTexts["tasbeeh-count"]
-        XCTAssertTrue(persistedCount.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tasbeeh-back-to-list"].waitForExistence(timeout: 5), "The selected remembrance reopens after relaunch.")
+        let persistedCount = tasbeehCountElement()
+        XCTAssertTrue(persistedCount.waitForExistence(timeout: 5), "The saved counter value remains accessible after relaunch.")
         XCTAssertEqual(Int(persistedCount.label), previousCount + 1, "The selected remembrance count survives relaunch.")
     }
 
@@ -383,6 +386,12 @@ final class ZakhoPrayerUITests: XCTestCase {
         let option = app.buttons["tracker-status-option-\(prayer)-\(status)"]
         XCTAssertTrue(option.waitForExistence(timeout: 5), "Missing \(status) status for \(prayer).")
         option.tap()
+    }
+
+    private func tasbeehCountElement() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: "tasbeeh-count")
+            .firstMatch
     }
 
     private func setClock24Hour(_ enabled: Bool) {
