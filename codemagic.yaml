@@ -1,0 +1,98 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Zakho Prayer unsigned iPhone IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 55
+    environment:
+      xcode: latest
+    scripts:
+    - name: Install XcodeGen
+      script: |
+        set -euo pipefail
+        if ! command -v xcodegen >/dev/null 2>&1; then
+          brew install xcodegen
+        fi
+        xcodegen --version
+    - name: Generate Xcode project and verify release version
+      script: |
+        set -euo pipefail
+        set -euo pipefail
+        xcodegen generate
+        python3 - <<'PY'
+        from pathlib import Path
+        import plistlib
+
+        project = Path("project.yml").read_text()
+        assert project.count('MARKETING_VERSION: "1.1.19"') == 2
+        assert project.count('CURRENT_PROJECT_VERSION: "21"') == 2
+        group = "group.com.waleedzaxoy.zakhoprayer"
+        for name in ("ZakhoPrayer.entitlements", "ZakhoPrayerWidgets.entitlements"):
+            with open(name, "rb") as source:
+                entitlements = plistlib.load(source)
+            assert group in entitlements.get("com.apple.security.application-groups", [])
+        launch_screen = Path("Sources/LaunchScreen.storyboard").read_text()
+        assert 'image="BridgeDawn"' not in launch_screen and 'image="BridgeNight"' not in launch_screen, "Launch screen must not use a static sky that can disagree with the live city and time"
+        print("Release version and shared app group verified.")
+        PY
+    - name: Build unsigned iPhone app and widget
+      script: |
+        set -euo pipefail
+        xcodebuild \
+          -project ZakhoPrayer.xcodeproj \
+          -scheme ZakhoPrayer \
+          -configuration Release \
+          -destination 'generic/platform=iOS' \
+          -derivedDataPath build/DeviceDerivedData \
+          CODE_SIGNING_ALLOWED=NO \
+          build
+    - name: Normalize app and widget version metadata
+      script: |
+        set -euo pipefail
+        set -euo pipefail
+        APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
+        for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 21' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 21' "$PLIST"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.19' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.19' "$PLIST"
+        done
+        /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
+    - name: Package and validate unsigned IPA
+      script: |
+        set -euo pipefail
+        set -euo pipefail
+        APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
+        test -s "$APP_PATH/Assets.car"
+        test -s "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Assets.car"
+        mkdir -p build/unsigned-ipa/Payload
+        cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
+        /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa
+        python3 - <<'PY'
+        import plistlib
+        import zipfile
+
+        path = "build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa"
+        app_info = "Payload/ZakhoPrayer.app/Info.plist"
+        widget_info = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
+        with zipfile.ZipFile(path) as package:
+            assert package.testzip() is None, "IPA archive CRC check failed"
+            names = set(package.namelist())
+            assert app_info in names and widget_info in names
+            assert "Payload/ZakhoPrayer.app/Assets.car" in names
+            assert "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Assets.car" in names
+            for scene in ("SceneMountain", "SceneMountainNight", "SceneForest", "SceneForestNight", "SceneCoast", "SceneCoastNight"):
+                assert f"Payload/ZakhoPrayer.app/{scene}.jpg" in names, f"Missing scenic resource: {scene}"
+            assert not any(name.endswith("/embedded.mobileprovision") for name in names), "IPA contains a provisioning profile"
+            assert not any("/_CodeSignature/" in name for name in names), "IPA contains a code signature"
+            app = plistlib.loads(package.read(app_info))
+            widget = plistlib.loads(package.read(widget_info))
+            assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
+            assert app.get("CFBundleDisplayName") == "ZBang"
+            assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
+            assert app.get("CFBundleVersion") == "21" and app.get("CFBundleShortVersionString") == "1.1.19"
+            assert widget.get("CFBundleVersion") == "21" and widget.get("CFBundleShortVersionString") == "1.1.19"
+            assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"
+            assert "NSExtension" not in app
+            assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension"
+        print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.19 (21).")
+        PY
+    artifacts:
+    - build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa
