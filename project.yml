@@ -58,8 +58,6 @@ targets:
         INFOPLIST_KEY_CFBundleShortVersionString: "1.1.19"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: ZBang
-        INFOPLIST_KEY_CFBundleName: ZBang
-        INFOPLIST_KEY_CFBundleIconName: ZakhoPrayerAppIcon
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements
         INFOPLIST_KEY_UIRequiresFullScreen: YES

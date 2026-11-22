@@ -814,6 +814,7 @@ private struct PrayerReminderPreferenceRow: View {
                     .multilineTextAlignment(.trailing)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("prayer-reminder-row-\(prayerName)")
         .onChange(of: modeValue) { _ in notificationManager.scheduleAfterSettingsChange() }
         .onChange(of: minutes) { _ in notificationManager.scheduleAfterSettingsChange() }

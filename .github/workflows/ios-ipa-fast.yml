@@ -95,8 +95,6 @@ jobs:
               widget = plistlib.loads(package.read(widget_info))
               assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
               assert app.get("CFBundleDisplayName") == "ZBang"
-              assert app.get("CFBundleName") == "ZBang"
-              assert app.get("CFBundleIconName") == "ZakhoPrayerAppIcon"
               assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
               assert app.get("CFBundleVersion") == "21" and app.get("CFBundleShortVersionString") == "1.1.19"
               assert widget.get("CFBundleVersion") == "21" and widget.get("CFBundleShortVersionString") == "1.1.19"

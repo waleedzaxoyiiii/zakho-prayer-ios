@@ -381,7 +381,6 @@ public struct PrayerTrackerPage: View {
         }
         .padding(16)
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityIdentifier("tracker-selected-day-history")
     }
 
     private func historyPrayerRow(_ prayer: PrayerTrackerPrayer, status: PrayerTrackerStatus) -> some View {

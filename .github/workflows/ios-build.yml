@@ -286,8 +286,6 @@ jobs:
               widget = plistlib.loads(package.read(widget_plist_path))
               assert app.get("CFBundleIdentifier") == app_id, "Unexpected app bundle identifier"
               assert app.get("CFBundleDisplayName") == "ZBang", "Notifications and Home Screen must use the current display name"
-              assert app.get("CFBundleName") == "ZBang", "Bundle name must match the current app identity"
-              assert app.get("CFBundleIconName") == "ZakhoPrayerAppIcon", "Notifications must use the current app icon asset"
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"

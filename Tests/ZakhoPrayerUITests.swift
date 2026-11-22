@@ -103,7 +103,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(statsPicker.exists, "Day, week, month, and year statistics are shown below the tracker.")
     }
 
-    func testMonthlyCalendarCanReviewSavedPrayerStatusesForDayEleven() throws {
+    func testMonthlyCalendarReviewsPreviousDayWithoutChangingEditor() throws {
         app.buttons["Tracker"].tap()
         let tracker = app.scrollViews["prayer-tracker-scroll"]
         XCTAssertTrue(tracker.waitForExistence(timeout: 10))
@@ -268,7 +268,9 @@ final class ZakhoPrayerUITests: XCTestCase {
         fajrRow.tap()
 
         let soundPicker = app.descendants(matching: .any).matching(identifier: "prayer-reminder-sound-Fajr").firstMatch
+        for _ in 0..<12 where !soundPicker.isHittable { form.swipeUp() }
         XCTAssertTrue(soundPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(soundPicker.isHittable, "The alert sound picker must be visible after expanding the prayer reminder.")
         soundPicker.tap()
         XCTAssertTrue(app.buttons["iPhone default"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Takbir"].exists)
