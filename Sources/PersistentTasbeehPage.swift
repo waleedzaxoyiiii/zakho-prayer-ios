@@ -205,23 +205,29 @@ final class TasbeehCounterStore: ObservableObject {
 struct PersistentTasbeehPage: View {
     @Environment(\.appAccent) private var accent
     @StateObject private var store: TasbeehCounterStore
-    @State private var activeItemID: String?
+    @State private var navigationPath: [TasbeehItem]
 
     init(defaults: UserDefaults = .standard) {
         let store = TasbeehCounterStore(defaults: defaults)
         _store = StateObject(wrappedValue: store)
-        _activeItemID = State(initialValue: store.selectedItem?.id)
+        _navigationPath = State(initialValue: store.selectedItem.map { [$0] } ?? [])
     }
 
     var body: some View {
-        Group {
-            if let itemID = activeItemID, let item = TasbeehLibrary.item(id: itemID) {
-                counterScreen(for: item)
+        NavigationStack(path: $navigationPath) {
+            listScreen
+                .navigationDestination(for: TasbeehItem.self) { item in
+                    counterScreen(for: item)
+                }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: navigationPath) { path in
+            if let item = path.last {
+                store.select(item)
             } else {
-                listScreen
+                store.clearSelection()
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: activeItemID)
     }
 
     private var listScreen: some View {
@@ -230,10 +236,7 @@ struct PersistentTasbeehPage: View {
                 pageHeader
                 ForEach(TasbeehLibrary.items) { item in
                     let progress = store.progress(for: item)
-                    Button {
-                        activeItemID = item.id
-                        store.select(item)
-                    } label: {
+                    NavigationLink(value: item) {
                         HStack(spacing: 13) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(item.displayTitle)
@@ -268,8 +271,13 @@ struct PersistentTasbeehPage: View {
                         }
                         .padding(15)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
                         .readableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 1))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                                .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(AppLanguage.text(english: "Select \(item.title)", arabic: "اختيار \(item.arabic)"))
@@ -289,8 +297,7 @@ struct PersistentTasbeehPage: View {
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 Button {
-                    activeItemID = nil
-                    store.clearSelection()
+                    navigationPath.removeAll()
                 } label: {
                     Label("All remembrances", systemImage: "chevron.left")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))

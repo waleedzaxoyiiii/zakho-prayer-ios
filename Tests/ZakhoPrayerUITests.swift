@@ -219,7 +219,8 @@ final class ZakhoPrayerUITests: XCTestCase {
         let backToList = app.buttons["tasbeeh-back-to-list"]
         if backToList.waitForExistence(timeout: 3) { backToList.tap() }
         XCTAssertTrue(app.staticTexts["Tasbeeh"].waitForExistence(timeout: 5))
-        let subhanAllah = app.buttons["tasbeeh-select-subhanallah"]
+        let subhanAllah = app.descendants(matching: .any)
+            .matching(identifier: "tasbeeh-select-subhanallah").firstMatch
         XCTAssertTrue(subhanAllah.waitForExistence(timeout: 5))
         subhanAllah.tap()
         XCTAssertTrue(app.buttons["tasbeeh-back-to-list"].waitForExistence(timeout: 5), "Selecting a remembrance opens its counter screen.")
@@ -297,7 +298,10 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["Tasbeeh"].tap()
         let back = app.buttons["tasbeeh-back-to-list"]
         if back.waitForExistence(timeout: 3) { back.tap() }
-        app.buttons["tasbeeh-select-subhanallah"].tap()
+        let subhanAllah = app.descendants(matching: .any)
+            .matching(identifier: "tasbeeh-select-subhanallah").firstMatch
+        XCTAssertTrue(subhanAllah.waitForExistence(timeout: 5))
+        subhanAllah.tap()
 
         XCTAssertTrue(app.buttons["tasbeeh-back-to-list"].waitForExistence(timeout: 5), "Selecting a remembrance opens its counter screen.")
         let count = tasbeehCountElement()
@@ -422,6 +426,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         capture(enabled ? "settings-24-hour" : "settings-12-hour")
         app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings-done"].tap()
     }
 
     private func setAccentColor(_ name: String) {
