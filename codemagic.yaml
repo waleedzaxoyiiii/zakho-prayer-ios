@@ -34,6 +34,11 @@ workflows:
         assert 'image="BridgeDawn"' not in launch_screen and 'image="BridgeNight"' not in launch_screen, "Launch screen must not use a static sky that can disagree with the live city and time"
         print("Release version and shared app group verified.")
         PY
+    - name: Install Metal Toolchain
+      script: |
+        set -euo pipefail
+        xcodebuild -downloadComponent MetalToolchain
+        xcrun --find metal
     - name: Build unsigned iPhone app and widget
       script: |
         set -euo pipefail
