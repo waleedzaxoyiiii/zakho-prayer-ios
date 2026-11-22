@@ -147,6 +147,7 @@ final class LiveSkyModelTests: XCTestCase {
     func testWeatherCodesMapToTheirExpectedEffectCategories() {
         XCTAssertEqual(WeatherCondition(weatherCode: 0), .clear)
         XCTAssertEqual(WeatherCondition(weatherCode: 3), .cloudy)
+        XCTAssertEqual(WeatherCondition(weatherCode: 3).title, AppLanguage.text(english: "Overcast", arabic: "غائم كليًا"))
         XCTAssertEqual(WeatherCondition(weatherCode: 45), .fog)
         XCTAssertEqual(WeatherCondition(weatherCode: 61), .rain)
         XCTAssertEqual(WeatherCondition(weatherCode: 71), .snow)

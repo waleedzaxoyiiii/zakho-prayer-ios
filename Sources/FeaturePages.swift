@@ -552,6 +552,44 @@ struct WeatherSourceDetails: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
+                    if let weather, !weather.hourlyForecast.isEmpty {
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Text(AppLanguage.text(
+                                    english: "Precipitation values cover the hour ending at each listed time.",
+                                    arabic: "كميات واحتمالات الهطول تخص الساعة المنتهية عند الوقت المعروض."
+                                ))
+                                .font(.system(size: 11, weight: .regular, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                ForEach(weather.hourlyForecast.prefix(6)) { hour in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 7) {
+                                            Text(localTime(hour.time))
+                                                .frame(width: 65, alignment: .leading)
+                                            Image(systemName: WeatherCondition(weatherCode: hour.weatherCode).symbol)
+                                                .foregroundStyle(.tint)
+                                            Text("\(Int(hour.temperatureCelsius.rounded()))°C")
+                                                .monospacedDigit()
+                                            Spacer(minLength: 3)
+                                            Label(hour.precipitationProbability.map { "\($0)%" } ?? "—", systemImage: "drop.fill")
+                                                .labelStyle(.titleAndIcon)
+                                        }
+                                        Text(hourlyDetail(hour))
+                                            .font(.system(size: 11, weight: .regular, design: .rounded))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .font(.system(size: 12, design: .rounded))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            Text(AppLanguage.text(
+                                english: "Hourly model forecast",
+                                arabic: "التوقعات الساعية للنموذج"
+                            ))
+                        }
+                    }
+
                 }
                 .padding(18)
             }
@@ -608,5 +646,15 @@ struct WeatherSourceDetails: View {
     private func isStale(_ weather: WeatherSnapshot) -> Bool {
         let sourceTime = weather.modelValidAt ?? weather.lastUpdated
         return Date().timeIntervalSince(sourceTime) > 45 * 60
+    }
+
+    private func hourlyDetail(_ hour: SharedWeatherHour) -> String {
+        let amount = hour.precipitationMillimeters.map { String(format: "%.1f", $0) } ?? "—"
+        let clouds = hour.cloudCoverPercent.map(String.init) ?? "—"
+        let wind = hour.windSpeedKmh.map { String(Int($0.rounded())) } ?? "—"
+        return AppLanguage.text(
+            english: "Precipitation \(amount) mm · Clouds \(clouds)% · Wind \(wind) km/h",
+            arabic: "الهطول \(amount) ملم · الغيوم \(clouds)% · الرياح \(wind) كم/س"
+        )
     }
 }

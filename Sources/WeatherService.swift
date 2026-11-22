@@ -60,7 +60,7 @@ enum WeatherCondition: Equatable {
         switch self {
         case .clear: return AppLanguage.text(english: "Clear skies", arabic: "سماء صافية")
         case .partlyCloudy: return AppLanguage.text(english: "Partly cloudy", arabic: "غائم جزئياً")
-        case .cloudy: return AppLanguage.text(english: "Cloudy", arabic: "غائم")
+        case .cloudy: return AppLanguage.text(english: "Overcast", arabic: "غائم كليًا")
         case .fog: return AppLanguage.text(english: "Foggy", arabic: "ضباب")
         case .rain: return AppLanguage.text(english: "Rain", arabic: "مطر")
         case .snow: return AppLanguage.text(english: "Snow", arabic: "ثلج")
@@ -104,7 +104,7 @@ struct WeatherService {
             URLQueryItem(name: "latitude", value: String(city.latitude)),
             URLQueryItem(name: "longitude", value: String(city.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover"),
-            URLQueryItem(name: "hourly", value: "temperature_2m,weather_code,precipitation_probability"),
+            URLQueryItem(name: "hourly", value: "temperature_2m,weather_code,precipitation_probability,precipitation,cloud_cover,wind_speed_10m"),
             URLQueryItem(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
             URLQueryItem(name: "forecast_days", value: "2"),
             URLQueryItem(name: "temperature_unit", value: "celsius"),
@@ -190,7 +190,10 @@ struct WeatherService {
                 time: time,
                 temperatureCelsius: hourly.temperature2m[index],
                 weatherCode: hourly.weatherCode[index],
-                precipitationProbability: hourly.precipitationProbability[index] ?? 0
+                precipitationProbability: hourly.precipitationProbability[index],
+                precipitationMillimeters: hourly.precipitation.flatMap { $0.indices.contains(index) ? $0[index] : nil },
+                cloudCoverPercent: hourly.cloudCover.flatMap { $0.indices.contains(index) ? $0[index] : nil },
+                windSpeedKmh: hourly.windSpeed10m.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             ))
             if result.count == 8 { break }
         }
@@ -260,11 +263,17 @@ private struct OpenMeteoResponse: Decodable {
         let temperature2m: [Double]
         let weatherCode: [Int]
         let precipitationProbability: [Int?]
+        let precipitation: [Double?]?
+        let cloudCover: [Int?]?
+        let windSpeed10m: [Double?]?
         enum CodingKeys: String, CodingKey {
             case time
             case temperature2m = "temperature_2m"
             case weatherCode = "weather_code"
             case precipitationProbability = "precipitation_probability"
+            case precipitation
+            case cloudCover = "cloud_cover"
+            case windSpeed10m = "wind_speed_10m"
         }
     }
 

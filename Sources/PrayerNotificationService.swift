@@ -55,20 +55,20 @@ enum PrayerNotificationSound: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .system: return AppLanguage.text(english: "iPhone default", arabic: "الصوت الافتراضي للآيفون")
-        case .takbir: return AppLanguage.text(english: "Takbir", arabic: "التكبير")
+        case .takbir: return AppLanguage.text(english: "Long Adhan (29 sec)", arabic: "مقطع أذان أطول (29 ثانية)")
         case .shortAdhan: return AppLanguage.text(english: "Short Adhan", arabic: "أذان قصير")
-        case .softChime: return AppLanguage.text(english: "Soft chime", arabic: "رنين هادئ")
-        case .gentleBell: return AppLanguage.text(english: "Gentle bell", arabic: "جرس لطيف")
-        case .doubleTone: return AppLanguage.text(english: "Double tone", arabic: "نغمة مزدوجة")
-        case .risingChime: return AppLanguage.text(english: "Rising chime", arabic: "نغمة تصاعدية")
-        case .dawnChime: return AppLanguage.text(english: "Dawn chime", arabic: "رنين الفجر")
+        case .softChime: return AppLanguage.text(english: "Soft recorded bells", arabic: "أجراس مسجّلة هادئة")
+        case .gentleBell: return AppLanguage.text(english: "Recorded chimes", arabic: "رنين أجراس مسجّل")
+        case .doubleTone: return AppLanguage.text(english: "Doorbell recording", arabic: "تسجيل جرس الباب")
+        case .risingChime: return AppLanguage.text(english: "Hand bells", arabic: "أجراس يدوية")
+        case .dawnChime: return AppLanguage.text(english: "School bell", arabic: "جرس المدرسة")
         }
     }
 
     private var fileName: String? {
         switch self {
         case .system: return nil
-        case .takbir: return "Takbir.wav"
+        case .takbir: return "Adhan30Sec.wav"
         case .shortAdhan: return "AdhanShort.wav"
         case .softChime: return "SoftChime.wav"
         case .gentleBell: return "GentleBell.wav"

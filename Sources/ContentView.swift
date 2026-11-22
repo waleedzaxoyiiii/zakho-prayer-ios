@@ -445,6 +445,12 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.82))
                         .accessibilityIdentifier("weather-current-condition")
+                    Text(compactWeatherSummary(weather))
+                        .font(.system(size: 8, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.78))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .accessibilityIdentifier("weather-hourly-summary")
                     Text("Local Weather Estimate · Open-Meteo")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(accent)
@@ -520,6 +526,25 @@ struct ContentView: View {
             return AppLanguage.text(english: "STALE · valid \(validTime) · last success \(fetchedTime)", arabic: "قراءة قديمة · صالحة عند \(validTime) · آخر تحديث ناجح \(fetchedTime)")
         }
         return AppLanguage.text(english: "Valid \(validTime) · updated \(fetchedTime)", arabic: "صالحة عند \(validTime) · حُدّثت \(fetchedTime)")
+    }
+
+    private func compactWeatherSummary(_ weather: WeatherSnapshot) -> String {
+        let hour = weather.hourlyForecast.first
+        let amount = hour?.precipitationMillimeters.map { String(format: "%.1f", $0) } ?? "—"
+        let probability = hour?.precipitationProbability.map { "\($0)%" } ?? "—"
+        let endingTime = hour.map { localTime($0.time) } ?? "—"
+        let precipitation = AppLanguage.text(
+            english: "Hourly precip. ending \(endingTime): \(probability) · \(amount) mm",
+            arabic: "هطول الساعة المنتهية عند \(endingTime): \(probability) · \(amount) ملم"
+        )
+        let clouds = weather.cloudCoverPercent.map {
+            AppLanguage.text(english: "Clouds \($0)%", arabic: "الغيوم \($0)%")
+        }
+        let wind = AppLanguage.text(
+            english: "Wind \(Int(weather.windSpeedKmh.rounded())) km/h",
+            arabic: "الرياح \(Int(weather.windSpeedKmh.rounded())) كم/س"
+        )
+        return ([precipitation] + [clouds, wind].compactMap { $0 }).joined(separator: " · ")
     }
 
     private func localTime(_ date: Date) -> String {

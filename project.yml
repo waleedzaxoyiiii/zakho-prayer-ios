@@ -38,7 +38,7 @@ targets:
         type: resource
       - path: Sources/SceneCoastNight.jpg
         type: resource
-      - path: Sources/NotificationSounds/Takbir.wav
+      - path: Sources/NotificationSounds/Adhan30Sec.wav
         type: resource
       - path: Sources/NotificationSounds/AdhanShort.wav
         type: resource
@@ -62,10 +62,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
-        CURRENT_PROJECT_VERSION: "21"
-        MARKETING_VERSION: "1.1.19"
-        INFOPLIST_KEY_CFBundleVersion: "21"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.19"
+        CURRENT_PROJECT_VERSION: "22"
+        MARKETING_VERSION: "1.1.20"
+        INFOPLIST_KEY_CFBundleVersion: "22"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.20"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: ZBang
         GENERATE_INFOPLIST_FILE: YES
@@ -96,10 +96,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
-        CURRENT_PROJECT_VERSION: "21"
-        MARKETING_VERSION: "1.1.19"
-        INFOPLIST_KEY_CFBundleVersion: "21"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.19"
+        CURRENT_PROJECT_VERSION: "22"
+        MARKETING_VERSION: "1.1.20"
+        INFOPLIST_KEY_CFBundleVersion: "22"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.20"
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: ZBang Widgets
         GENERATE_INFOPLIST_FILE: YES

@@ -253,7 +253,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         app.buttons["settings-done"].tap()
     }
 
-    func testPrayerNotificationSoundPickerOffersTakbirAndShortAdhan() throws {
+    func testPrayerNotificationSoundPickerOffersAdhanAndRecordedSounds() throws {
         let home = app.scrollViews["prayer-home-screen"]
         XCTAssertTrue(home.waitForExistence(timeout: 15))
         for _ in 0..<3 where !app.buttons["open-settings"].isHittable { home.swipeDown() }
@@ -273,13 +273,13 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(soundPicker.isHittable, "The alert sound picker must be visible after expanding the prayer reminder.")
         soundPicker.tap()
         XCTAssertTrue(app.buttons["iPhone default"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Takbir"].exists)
+        XCTAssertTrue(app.buttons["Long Adhan (29 sec)"].exists)
         XCTAssertTrue(app.buttons["Short Adhan"].exists)
-        XCTAssertTrue(app.buttons["Soft chime"].exists)
-        XCTAssertTrue(app.buttons["Gentle bell"].exists)
-        XCTAssertTrue(app.buttons["Double tone"].exists)
-        XCTAssertTrue(app.buttons["Rising chime"].exists)
-        XCTAssertTrue(app.buttons["Dawn chime"].exists)
+        XCTAssertTrue(app.buttons["Soft recorded bells"].exists)
+        XCTAssertTrue(app.buttons["Recorded chimes"].exists)
+        XCTAssertTrue(app.buttons["Doorbell recording"].exists)
+        XCTAssertTrue(app.buttons["Hand bells"].exists)
+        XCTAssertTrue(app.buttons["School bell"].exists)
         app.buttons["iPhone default"].tap()
         app.navigationBars.buttons["Settings"].tap()
         app.buttons["settings-done"].tap()
@@ -299,9 +299,9 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(testSoundPicker.waitForExistence(timeout: 5))
         XCTAssertTrue(testSoundPicker.isHittable)
         testSoundPicker.tap()
-        XCTAssertTrue(app.buttons["Soft chime"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Dawn chime"].exists)
-        app.buttons["Soft chime"].tap()
+        XCTAssertTrue(app.buttons["Soft recorded bells"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["School bell"].exists)
+        app.buttons["Soft recorded bells"].tap()
 
         let fajrRow = app.descendants(matching: .any).matching(identifier: "prayer-reminder-row-Fajr").firstMatch
         for _ in 0..<12 where !fajrRow.isHittable { form.swipeUp() }
@@ -311,8 +311,8 @@ final class ZakhoPrayerUITests: XCTestCase {
         for _ in 0..<12 where !prayerSoundPicker.isHittable { form.swipeUp() }
         XCTAssertTrue(prayerSoundPicker.waitForExistence(timeout: 5))
         prayerSoundPicker.tap()
-        XCTAssertTrue(app.buttons["Takbir"].waitForExistence(timeout: 5))
-        app.buttons["Takbir"].tap()
+        XCTAssertTrue(app.buttons["Long Adhan (29 sec)"].waitForExistence(timeout: 5))
+        app.buttons["Long Adhan (29 sec)"].tap()
 
         app.navigationBars.buttons["Settings"].tap()
         app.buttons["settings-done"].tap()

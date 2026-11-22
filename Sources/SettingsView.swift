@@ -364,18 +364,23 @@ struct SettingsView: View {
     private var aboutSettings: some View {
         Form {
             Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
-                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.19"
-                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "21"
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.20"
+                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "22"
                 Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
                     .font(.footnote.weight(.semibold))
-                Text(appLanguage == "ar" ? "يعرض اختيار التاريخ الآن حالات الصلاة المحفوظة وإحصاءات ذلك اليوم أسفل التقويم دون القفز إلى أعلى الشاشة. نُقل قفل Face ID والنسخ الاحتياطي والاستعادة إلى الإعدادات > المتابعة والخصوصية، وأُضيف لكل صلاة اختيار صوت التنبيه: صوت iPhone الافتراضي، أو التكبير، أو مقطع قصير من الأذان." : "Selected calendar dates now show their saved prayer statuses and day totals below the calendar without jumping back to the top. Face ID lock and backup/restore now live under Settings > Tracker & Privacy. Added per-prayer sound choices: the iPhone default, Takbir, or a short Adhan clip.")
+                Text(appLanguage == "ar" ? "تحديث 1.1.20: استخدام شعار التطبيق الحالي، استبدال التكبير المنفصل بمقاطع أذان بشرية، وإضافة تسجيلات أجراس حقيقية مجانية مع تفاصيل أوضح لاحتمال المطر وكميته." : "Version 1.1.20 uses the current app mark, replaces isolated Takbir with human Adhan excerpts, adds freely licensed recorded bells, and shows more useful hourly rain details.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             Section(appLanguage == "ar" ? "أصوات التنبيه" : "Notification sounds") {
-                Link(appLanguage == "ar" ? "تسجيل التكبير · CC0" : "Takbir recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Allahuakbar.opus")!)
-                Link(appLanguage == "ar" ? "تسجيل الأذان القصير · CC0" : "Short Adhan recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg")!)
-                Text(appLanguage == "ar" ? "قصاصة الأذان مدتها 12 ثانية لتتوافق مع حد صوت إشعار iPhone." : "The Adhan is a 12-second excerpt to stay within iPhone notification sound limits.")
+                Link(appLanguage == "ar" ? "تسجيل الأذان · CC0" : "Human Adhan recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg")!)
+                Link(appLanguage == "ar" ? "أجراس هادئة · ملكية عامة" : "Quiet little bells · public domain", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Soothing_jingling_little_bells_ambience.ogg")!)
+                Link(appLanguage == "ar" ? "رنين بريستول · BristolStories · CC BY 3.0" : "Bristol chimes · BristolStories (Freesound) · CC BY 3.0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Bristol_Chimes.ogg")!)
+                Link(appLanguage == "ar" ? "جرس الباب · CC0" : "Doorbell recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Sound_Effect_-_Door_Bell.ogg")!)
+                Link(appLanguage == "ar" ? "الأجراس اليدوية · CC0" : "Sleigh bells · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav")!)
+                Link(appLanguage == "ar" ? "جرس المدرسة · ملكية عامة" : "Old school bell · public domain", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Old_school_bell_4.ogg")!)
+                Link("Creative Commons Attribution 3.0", destination: URL(string: "https://creativecommons.org/licenses/by/3.0/")!)
+                Text(appLanguage == "ar" ? "مقطع الأذان القصير 14 ثانية والمقطع الأطول 29 ثانية من موضع لاحق في التسجيل حتى لا يقتصر على «الله أكبر». يفرض iOS حدًا أقل من 30 ثانية لصوت الإشعار." : "The 14-second and 29-second Adhan excerpts use a later part of the recording so they are not just Takbir. iOS requires notification sound files to be shorter than 30 seconds.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

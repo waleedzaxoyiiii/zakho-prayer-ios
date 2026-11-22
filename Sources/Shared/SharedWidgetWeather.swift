@@ -85,6 +85,7 @@ enum AppLanguage {
             "Could not refresh prayer reminders. Existing scheduled alerts are kept; open the app while online to retry.": "تعذر تحديث تذكيرات الصلاة. ستبقى التنبيهات المجدولة الحالية؛ افتح التطبيق مع الاتصال بالإنترنت لإعادة المحاولة.",
             "Clear skies": "سماء صافية",
             "Partly cloudy": "غائم جزئياً",
+            "Overcast": "غائم كليًا",
             "Cloudy": "غائم",
             "Foggy": "ضباب",
             "Rain": "مطر",
@@ -125,7 +126,10 @@ struct SharedWeatherHour: Codable, Equatable, Identifiable {
     let time: Date
     let temperatureCelsius: Double
     let weatherCode: Int
-    let precipitationProbability: Int
+    let precipitationProbability: Int?
+    let precipitationMillimeters: Double?
+    let cloudCoverPercent: Int?
+    let windSpeedKmh: Double?
 
     var id: Date { time }
 }

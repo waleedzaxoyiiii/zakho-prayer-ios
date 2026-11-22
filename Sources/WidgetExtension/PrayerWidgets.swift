@@ -918,7 +918,9 @@ private struct PrayerWidgetView: View {
     }
 
     private func hourlyForecastCell(_ hour: SharedWeatherHour) -> some View {
-        VStack(spacing: 5) {
+        let probability = hour.precipitationProbability.map { "\($0)%" } ?? "—"
+        let amount = hour.precipitationMillimeters.map { String(format: "%.1f", $0) + "mm" } ?? "—"
+        return VStack(spacing: 5) {
             Text(formattedWidgetHour(hour.time, timeZoneIdentifier: entry.timeZoneIdentifier))
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.78))
@@ -928,6 +930,11 @@ private struct PrayerWidgetView: View {
             Text("\(Int(hour.temperatureCelsius.rounded()))°")
                 .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
+            Text("\(probability) · \(amount)")
+                .font(.system(size: 6, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.76))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
@@ -1133,10 +1140,18 @@ private struct ZakhoWeatherWidgetView: View {
                     }
 
                     Divider().overlay(.white.opacity(0.28))
-                    Text("HOURLY FORECAST")
+                    Text(AppLanguage.text(english: "HOURLY FORECAST", arabic: "التوقعات الساعية"))
                         .font(.system(size: 9, weight: .bold, design: .rounded))
                         .tracking(1.2)
                         .foregroundStyle(.white.opacity(0.72))
+                    Text(AppLanguage.text(
+                        english: "Precipitation is for the hour ending at each time.",
+                        arabic: "الهطول للساعة المنتهية عند كل وقت."
+                    ))
+                    .font(.system(size: 7, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.66))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
                     if weather.hourlyForecast.isEmpty {
                         Text("Hourly forecast is temporarily unavailable.")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -1153,8 +1168,8 @@ private struct ZakhoWeatherWidgetView: View {
                                         .foregroundStyle(AppAccentColor.widgetColor)
                                     Text("\(Int(hour.temperatureCelsius.rounded()))°")
                                         .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                                    if hour.precipitationProbability > 0 {
-                                        Text("\(hour.precipitationProbability)%")
+                                    if let probability = hour.precipitationProbability {
+                                        Text("\(probability)%")
                                             .font(.system(size: 8, weight: .medium, design: .rounded))
                                             .foregroundStyle(.white.opacity(0.72))
                                     }
