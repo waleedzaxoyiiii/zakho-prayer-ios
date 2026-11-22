@@ -43,10 +43,10 @@ struct DailyDuasPage: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Daily duas")
                     .font(.system(size: 29, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text("A moment of remembrance, wherever you are")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.70))
+                    .foregroundStyle(.primary.opacity(0.70))
             }
             Spacer(minLength: 4)
             Button {
@@ -54,10 +54,10 @@ struct DailyDuasPage: View {
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .frame(width: 40, height: 40)
-                    .readableMaterial(in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                    .lightModeReadableMaterial(in: Circle())
+                    .overlay(Circle().strokeBorder(.primary.opacity(0.14), lineWidth: 1))
             }
             .accessibilityLabel("Refresh dua library")
             .accessibilityIdentifier("daily-dua-refresh")
@@ -77,11 +77,11 @@ struct DailyDuasPage: View {
                     } label: {
                         Text(category.title)
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(selectedCategory == category ? .black : .white.opacity(0.78))
+                            .foregroundStyle(selectedCategory == category ? .black : .primary.opacity(0.78))
                             .padding(.horizontal, 13)
                             .padding(.vertical, 9)
-                            .background(selectedCategory == category ? accent : .white.opacity(0.08), in: Capsule())
-                            .overlay(Capsule().strokeBorder(.white.opacity(selectedCategory == category ? 0 : 0.14), lineWidth: 1))
+                            .background(selectedCategory == category ? accent : .primary.opacity(0.08), in: Capsule())
+                            .overlay(Capsule().strokeBorder(.primary.opacity(selectedCategory == category ? 0 : 0.14), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("daily-dua-category-\(category.rawValue)")
@@ -101,11 +101,11 @@ struct DailyDuasPage: View {
         } label: {
             Label("Next dua", systemImage: "shuffle")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
-                .readableMaterial(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("daily-dua-next")
@@ -118,22 +118,22 @@ struct DailyDuasPage: View {
                 .foregroundStyle(accent)
             Text("No saved duas yet")
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text("Tap the bookmark on a dua to keep it here.")
                 .font(.system(size: 13, weight: .regular, design: .rounded))
-                .foregroundStyle(.white.opacity(0.66))
+                .foregroundStyle(.primary.opacity(0.66))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 42)
-        .readableMaterial(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.primary.opacity(0.12), lineWidth: 1))
         .accessibilityIdentifier("daily-dua-empty-saved")
     }
 
     private var loadingState: some View {
         ProgressView()
-            .tint(.white)
+            .tint(.primary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 70)
     }
@@ -150,15 +150,15 @@ private struct DailyDuaCard: View {
             HStack(alignment: .top, spacing: 10) {
                 Text(displayedTitle)
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button(action: onSave) {
                     Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isSaved ? accent : .white.opacity(0.74))
+                        .foregroundStyle(isSaved ? accent : .primary.opacity(0.74))
                         .frame(width: 34, height: 34)
-                        .background(.white.opacity(0.08), in: Circle())
+                        .background(.primary.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("daily-dua-save")
@@ -167,7 +167,7 @@ private struct DailyDuaCard: View {
 
             Text(dua.arabic)
                 .font(.system(size: 25, weight: .regular, design: .serif))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .lineSpacing(9)
@@ -177,7 +177,7 @@ private struct DailyDuaCard: View {
 
             Text(dua.translation)
                 .font(.system(size: 15, weight: .regular, design: .rounded))
-                .foregroundStyle(.white.opacity(0.86))
+                .foregroundStyle(.primary.opacity(0.86))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("daily-dua-translation")
 
@@ -185,11 +185,11 @@ private struct DailyDuaCard: View {
                 Text(dua.transliteration)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .italic()
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(.primary.opacity(0.58))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Divider().overlay(.white.opacity(0.13))
+            Divider().overlay(.primary.opacity(0.13))
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "text.book.closed")
@@ -199,7 +199,7 @@ private struct DailyDuaCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dua.source)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.83))
+                        .foregroundStyle(.primary.opacity(0.83))
                     if let url = dua.sourceURL {
                         Link(dua.reference, destination: url)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -208,7 +208,7 @@ private struct DailyDuaCard: View {
                     } else {
                         Text(dua.reference)
                             .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.66))
+                            .foregroundStyle(.primary.opacity(0.66))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -217,15 +217,15 @@ private struct DailyDuaCard: View {
                 ShareLink(item: dua.shareText) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(.primary.opacity(0.76))
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Share dua")
             }
         }
         .padding(17)
-        .readableMaterial(in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.primary.opacity(0.15), lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
     }
 

@@ -163,6 +163,56 @@ final class PrayerTrackerModelTests: XCTestCase {
         XCTAssertNoThrow(try JSONEncoder().encode([old, new]))
     }
 
+    func testBackupExportAndRestoreMergeWithoutReplacingNewerLocalHistory() throws {
+        struct PersistedRecordFixture: Codable {
+            let civilDay: String
+            let statuses: [PrayerTrackerPrayer: PrayerTrackerStatus]
+            let jumuahPrayed: PrayerTrackerTriState
+            let mosque: PrayerTrackerTriState
+            let updatedAt: Date
+        }
+
+        let source = PrayerTrackerStore(defaults: defaults, calendar: calendar)
+        source.setStatus(.onTime, for: .fajr, on: date(2026, 1, 1))
+        source.saveDay(
+            statuses: [.fajr: .late, .dhuhr: .notPrayed],
+            jumuahPrayed: .yes,
+            mosque: .yes,
+            on: date(2026, 1, 2)
+        )
+        let backup = try source.exportBackupData()
+
+        let targetSuite = "PrayerTrackerBackupRestoreTests.\(UUID().uuidString)"
+        let targetDefaults = UserDefaults(suiteName: targetSuite)!
+        defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
+        let localPayload = [
+            PersistedRecordFixture(
+                civilDay: "2026-01-01",
+                statuses: [.fajr: .late],
+                jumuahPrayed: .unrecorded,
+                mosque: .unrecorded,
+                updatedAt: Date(timeIntervalSince1970: 2_000_000_000)
+            ),
+            PersistedRecordFixture(
+                civilDay: "2026-01-03",
+                statuses: [.fajr: .onTime],
+                jumuahPrayed: .unrecorded,
+                mosque: .unrecorded,
+                updatedAt: Date(timeIntervalSince1970: 2_000_000_000)
+            )
+        ]
+        targetDefaults.set(try JSONEncoder().encode(localPayload), forKey: PrayerTrackerStore.localKey)
+        let target = PrayerTrackerStore(defaults: targetDefaults, calendar: calendar)
+
+        XCTAssertEqual(try target.restoreBackup(from: backup), 1)
+        XCTAssertEqual(target.record(for: date(2026, 1, 1)).statuses[.fajr], .late, "A newer local record must win over the backup.")
+        XCTAssertEqual(target.record(for: date(2026, 1, 2)).statuses[.fajr], .late)
+        XCTAssertEqual(target.record(for: date(2026, 1, 2)).statuses[.dhuhr], .notPrayed)
+        XCTAssertEqual(target.record(for: date(2026, 1, 2)).jumuahPrayed, .yes)
+        XCTAssertEqual(target.record(for: date(2026, 1, 2)).mosque, .yes)
+        XCTAssertEqual(target.record(for: date(2026, 1, 3)).statuses[.fajr], .onTime, "Local-only days must remain after restore.")
+    }
+
     func testWeeklyGoalMeasuresImprovementOnly() {
         let store = PrayerTrackerStore(defaults: defaults, calendar: calendar)
         let week = date(2026, 1, 5)

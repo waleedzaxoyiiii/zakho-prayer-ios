@@ -148,6 +148,28 @@ public final class PrayerTrackerStore: ObservableObject {
         let updatedAt: Date
     }
 
+    private struct BackupArchive: Codable {
+        let formatVersion: Int
+        let appIdentifier: String
+        let exportedAt: Date
+        let records: [PersistedRecord]
+    }
+
+    public enum BackupError: LocalizedError {
+        case unsupportedVersion
+        case wrongApplication
+
+        public var errorDescription: String? {
+            switch self {
+            case .unsupportedVersion: return "This tracker backup was created by an unsupported format version."
+            case .wrongApplication: return "This file is not a Zakho Prayer tracker backup."
+            }
+        }
+    }
+
+    public static let backupFormatVersion = 1
+    private static let backupAppIdentifier = "com.waleedzaxoy.zakhoprayer.tracker"
+
     public init(defaults: UserDefaults = .standard, calendar: Calendar = .autoupdatingCurrent, enableICloudSync: Bool = false) {
         var localCalendar = calendar
         localCalendar.locale = Locale(identifier: "en_US_POSIX")
@@ -208,6 +230,45 @@ public final class PrayerTrackerStore: ObservableObject {
     public func record(for day: Date) -> PrayerTrackerRecord {
         let key = calendar.startOfDay(for: day)
         return records[key] ?? PrayerTrackerRecord(day: key, calendar: calendar)
+    }
+
+    /// Creates a portable, versioned local backup. The document can be saved in Files,
+    /// including iCloud Drive, without requiring an iCloud entitlement in the app.
+    public func exportBackupData() throws -> Data {
+        let ordered = records.values.sorted { $0.day < $1.day }.map { persisted($0) }
+        let archive = BackupArchive(
+            formatVersion: Self.backupFormatVersion,
+            appIdentifier: Self.backupAppIdentifier,
+            exportedAt: Date(),
+            records: ordered
+        )
+        return try encoder.encode(archive)
+    }
+
+    /// Merges a backup into local-first history. Newer records win; local records are
+    /// never discarded when a backup is older or incomplete.
+    @discardableResult
+    public func restoreBackup(from data: Data) throws -> Int {
+        let archive = try decoder.decode(BackupArchive.self, from: data)
+        guard archive.formatVersion == Self.backupFormatVersion else { throw BackupError.unsupportedVersion }
+        guard archive.appIdentifier == Self.backupAppIdentifier else { throw BackupError.wrongApplication }
+
+        var merged = records
+        var changedCount = 0
+        for saved in archive.records {
+            guard let incoming = record(from: saved) else { continue }
+            let key = calendar.startOfDay(for: incoming.day)
+            let winner = merged[key].map { Self.preferredRecord(local: $0, remote: incoming) } ?? incoming
+            if merged[key] != winner {
+                merged[key] = winner
+                changedCount += 1
+            }
+        }
+        if changedCount > 0 {
+            records = merged
+            persist()
+        }
+        return changedCount
     }
 
     public func setStatus(_ status: PrayerTrackerStatus, for prayer: PrayerTrackerPrayer, on day: Date) {

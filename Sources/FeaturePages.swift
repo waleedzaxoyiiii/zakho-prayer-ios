@@ -18,7 +18,7 @@ private struct LegacyMainTabBar: View {
                         Text(tab.title)
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                     }
-                    .foregroundStyle(selection == tab ? accent : .white.opacity(0.68))
+                    .foregroundStyle(selection == tab ? accent : .primary.opacity(0.68))
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .contentShape(Rectangle())
@@ -32,9 +32,9 @@ private struct LegacyMainTabBar: View {
         .padding(.horizontal, 12)
         .padding(.top, 7)
         .padding(.bottom, 4)
-        .readableMaterial()
+        .lightModeReadableMaterial()
         .overlay(alignment: .top) {
-            Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
+            Rectangle().fill(.primary.opacity(0.12)).frame(height: 0.5)
         }
     }
 }
@@ -107,10 +107,10 @@ private struct FeaturePageHeader: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 29, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.70))
+                .foregroundStyle(.primary.opacity(0.70))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
@@ -136,7 +136,7 @@ private struct DuasPage: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(dua.title)
                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                             Spacer(minLength: 6)
                             Text(dua.reference.uppercased())
                                 .font(.system(size: 8, weight: .bold, design: .rounded))
@@ -145,17 +145,17 @@ private struct DuasPage: View {
                         }
                         Text(dua.transliteration)
                             .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.94))
+                            .foregroundStyle(.primary.opacity(0.94))
                             .fixedSize(horizontal: false, vertical: true)
                         Text(dua.meaning)
                             .font(.system(size: 13, weight: .regular, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.72))
+                            .foregroundStyle(.primary.opacity(0.72))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(15)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .readableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 1))
+                    .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.primary.opacity(0.13), lineWidth: 1))
                 }
             }
             .padding(.horizontal, 20)
@@ -204,34 +204,34 @@ private struct QiblaPage: View {
                 VStack(spacing: 15) {
                     ZStack {
                         Circle()
-                            .fill(.white.opacity(0.07))
-                            .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                            .fill(.primary.opacity(0.07))
+                            .overlay(Circle().strokeBorder(.primary.opacity(0.18), lineWidth: 1))
                             .frame(width: 248, height: 248)
                         Circle()
-                            .stroke(.white.opacity(0.11), lineWidth: 1)
+                            .stroke(.primary.opacity(0.11), lineWidth: 1)
                             .frame(width: 205, height: 205)
                         ForEach(0..<12, id: \.self) { tick in
                             Capsule()
-                                .fill(.white.opacity(tick.isMultiple(of: 3) ? 0.62 : 0.28))
+                                .fill(.primary.opacity(tick.isMultiple(of: 3) ? 0.62 : 0.28))
                                 .frame(width: tick.isMultiple(of: 3) ? 2 : 1, height: tick.isMultiple(of: 3) ? 11 : 6)
                                 .offset(y: -110)
                                 .rotationEffect(.degrees(Double(tick) * 30))
                         }
                         Text("N")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.80))
+                            .foregroundStyle(.primary.opacity(0.80))
                             .offset(y: -91)
                         Text("E")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(.primary.opacity(0.62))
                             .offset(x: 91)
                         Text("S")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(.primary.opacity(0.62))
                             .offset(y: 91)
                         Text("W")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(.primary.opacity(0.62))
                             .offset(x: -91)
 
                         Image(systemName: "location.north.fill")
@@ -242,7 +242,7 @@ private struct QiblaPage: View {
                             .rotationEffect(.degrees(relativeBearing))
                             .animation(.easeInOut(duration: 0.25), value: relativeBearing)
 
-                        Circle().fill(.white).frame(width: 7, height: 7)
+                        Circle().fill(.primary).frame(width: 7, height: 7)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 5)
@@ -251,13 +251,13 @@ private struct QiblaPage: View {
 
                     Text("\(Int(qiblaBearing.rounded()))°")
                         .font(.system(size: 39, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(compass.trueHeading == nil ? "From true north · \(viewModel.city.name)" : "Turn the arrow toward the Kaaba")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(.primary.opacity(0.75))
                         Text(AppLanguage.localizedDynamic(compass.status))
                         .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(.primary.opacity(0.66))
                         .multilineTextAlignment(.center)
 
                     Button {
@@ -275,12 +275,12 @@ private struct QiblaPage: View {
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity)
-                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
 
                 Text("The compass uses your device's heading and a brief location fix for true north. The Qibla bearing, prayer times, and weather follow the selected city.")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.67))
+                    .foregroundStyle(.primary.opacity(0.67))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 3)
             }
@@ -393,7 +393,7 @@ private struct TasbeehPage: View {
                     .padding(.top, 5)
 
                     ZStack {
-                        Circle().stroke(.white.opacity(0.12), lineWidth: 9)
+                        Circle().stroke(.primary.opacity(0.12), lineWidth: 9)
                         Circle()
                             .trim(from: 0, to: progress)
                             .stroke(accent, style: StrokeStyle(lineWidth: 9, lineCap: .round))
@@ -401,13 +401,13 @@ private struct TasbeehPage: View {
                         VStack(spacing: 3) {
                             Text("\(count)")
                                 .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .contentTransition(.numericText())
                                 .accessibilityIdentifier("tasbeeh-count")
                             Text("OF \(target)")
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .tracking(1.5)
-                                .foregroundStyle(.white.opacity(0.62))
+                                .foregroundStyle(.primary.opacity(0.62))
                         }
                     }
                     .frame(width: 220, height: 220)
@@ -431,14 +431,14 @@ private struct TasbeehPage: View {
                     } label: {
                         Label("Reset count", systemImage: "arrow.counterclockwise")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.78))
+                            .foregroundStyle(.primary.opacity(0.78))
                     }
                     .accessibilityIdentifier("reset-tasbeeh-count")
                 }
                 .padding(19)
                 .frame(maxWidth: .infinity)
-                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -454,10 +454,10 @@ private struct TasbeehPage: View {
         } label: {
             Text("Target \(value)")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(target == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .white.opacity(0.82))
+                .foregroundStyle(target == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .primary.opacity(0.82))
                 .padding(.horizontal, 15)
                 .padding(.vertical, 9)
-                .background(target == value ? accent : .white.opacity(0.08), in: Capsule())
+                .background(target == value ? accent : .primary.opacity(0.08), in: Capsule())
         }
         .buttonStyle(.plain)
     }

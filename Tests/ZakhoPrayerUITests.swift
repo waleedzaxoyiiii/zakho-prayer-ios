@@ -103,6 +103,60 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(statsPicker.exists, "Day, week, month, and year statistics are shown below the tracker.")
     }
 
+    func testMonthlyCalendarCanReviewSavedPrayerStatusesForDayEleven() throws {
+        app.buttons["Tracker"].tap()
+        let tracker = app.scrollViews["prayer-tracker-scroll"]
+        XCTAssertTrue(tracker.waitForExistence(timeout: 10))
+
+        var cityCalendar = Calendar(identifier: .gregorian)
+        cityCalendar.timeZone = TimeZone(identifier: "Asia/Baghdad")!
+        let now = Date()
+        let year = cityCalendar.component(.year, from: now)
+        let month = cityCalendar.component(.month, from: now)
+        let dayElevenID = String(format: "tracker-day-%04d-%02d-11", year, month)
+        let dayTwelveID = String(format: "tracker-day-%04d-%02d-12", year, month)
+        let monthTitle = app.descendants(matching: .any).matching(identifier: "tracker-monthly-month").firstMatch
+        for _ in 0..<16 where !monthTitle.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(monthTitle.waitForExistence(timeout: 5))
+
+        let dayEleven = app.buttons[dayElevenID]
+        for _ in 0..<16 where !dayEleven.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(dayEleven.waitForExistence(timeout: 5), "Every day in the displayed month has a selectable calendar cell.")
+        dayEleven.tap()
+
+        let editButton = app.buttons["tracker-edit-day"]
+        XCTAssertTrue(editButton.waitForExistence(timeout: 5))
+        editButton.tap()
+        setTrackerPrayerStatus("Fajr", to: "onTime")
+        setTrackerPrayerStatus("Dhuhr", to: "late")
+        setTrackerPrayerStatus("Asr", to: "notPrayed")
+        setTrackerPrayerStatus("Maghrib", to: "unrecorded")
+        setTrackerPrayerStatus("Isha", to: "onTime")
+        app.buttons["tracker-save-day"].tap()
+
+        let dayTwelve = app.buttons[dayTwelveID]
+        for _ in 0..<16 where !dayTwelve.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(dayTwelve.waitForExistence(timeout: 5))
+        dayTwelve.tap()
+        for _ in 0..<16 where !dayEleven.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(dayEleven.isHittable)
+        dayEleven.tap()
+
+        let expectedStatuses = [
+            "Fajr": "On time",
+            "Dhuhr": "Late",
+            "Asr": "Not prayed",
+            "Maghrib": "Unrecorded",
+            "Isha": "On time"
+        ]
+        for (prayer, expected) in expectedStatuses {
+            let status = app.descendants(matching: .any)
+                .matching(identifier: "tracker-saved-status-\(prayer)").firstMatch
+            XCTAssertTrue(status.waitForExistence(timeout: 5), "Missing saved status for \(prayer).")
+            XCTAssertEqual(status.label, expected, "The saved day must retain \(prayer)'s status when revisited.")
+        }
+    }
+
     func testPrayerNotificationSettingsArePerPrayerAndOffUntilEnabled() throws {
         let home = app.scrollViews["prayer-home-screen"]
         XCTAssertTrue(home.waitForExistence(timeout: 15))

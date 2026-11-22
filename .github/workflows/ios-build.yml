@@ -45,7 +45,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert 'MARKETING_VERSION: "1.1.17"' in project and 'CURRENT_PROJECT_VERSION: "19"' in project
+          assert project.count('MARKETING_VERSION: "1.1.18"') == 2 and project.count('CURRENT_PROJECT_VERSION: "20"') == 2
 
           with open("Sources/WidgetExtension/Info.plist", "rb") as source:
               widget_info = plistlib.load(source)
@@ -222,8 +222,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 19' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 19' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.17' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.17' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 20' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 20' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.18' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.18' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -276,8 +276,9 @@ jobs:
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "19" and app.get("CFBundleShortVersionString") == "1.1.17", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "19" and widget.get("CFBundleShortVersionString") == "1.1.17", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "20" and app.get("CFBundleShortVersionString") == "1.1.18", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "20" and widget.get("CFBundleShortVersionString") == "1.1.18", "Widget version metadata is invalid"
+              assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
               assert "NSExtensionPrincipalClass" not in widget.get("NSExtension", {}), "WidgetKit must not define NSExtensionPrincipalClass"
@@ -487,7 +488,7 @@ jobs:
           mkdir -p "$DELIVERY_DIR"
           printf 'workflow_result=%s\ncommit=%s\n' "$JOB_RESULT" "$GITHUB_SHA" > "$DELIVERY_DIR/DELIVERY_STATUS.txt"
           if [[ "$JOB_RESULT" == "success" ]]; then
-            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.17-build-19-unsigned.ipa"
+            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.18-build-20-unsigned.ipa"
             cp build/sky-previews/contact-sheet.jpg "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Contact-Sheet.jpg"
             cp build/sky-previews/ZakhoPrayer-Sky-Test-Screenshots.zip "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Screenshots.zip"
           fi

@@ -355,11 +355,11 @@ struct SettingsView: View {
     private var aboutSettings: some View {
         Form {
             Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
-                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.17"
-                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "19"
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.18"
+                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "20"
                 Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
                     .font(.footnote.weight(.semibold))
-                Text(appLanguage == "ar" ? "تصحيح التقويم ليعرض السنة الحالية والسنوات القادمة، وتحسين المشاهد والطيور والطائرات، وإضافة الثيم الداكن/الفاتح وفصل إعداد اللغة، مع الحفاظ على مواقيت الصلاة والطقس." : "Corrected the calendar to show the current and future years, improved scenes, birds, and aircraft, and added Dark/Light themes with an independent language setting while preserving prayer times and weather.")
+                Text(appLanguage == "ar" ? "أضفنا تفاصيل الصلوات لكل يوم من التقويم، وقفل Face ID اختياريًا لسجل المتابعة فقط، ونسخًا احتياطيًا واستعادة عبر تطبيق الملفات (بما فيه iCloud Drive)، وتحسين قراءة الشاشات في الوضع الفاتح مع إبقاء الوضع الداكن ومظهر شاشات الصلاة كما هما." : "Added day-by-day prayer history, an optional Face ID lock for the tracker only, backup and restore through Files (including iCloud Drive), and clearer Light-mode screens while leaving Dark mode and the Prayer screens’ glass styling unchanged.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

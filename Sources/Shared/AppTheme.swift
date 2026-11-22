@@ -109,4 +109,32 @@ extension View {
     func readableMaterial(lightOverlayOpacity: Double = 0.65) -> some View {
         readableMaterial(in: Rectangle(), lightOverlayOpacity: lightOverlayOpacity)
     }
+
+    /// Card treatment for non-Prayer screens. Unlike `readableMaterial`, this
+    /// intentionally uses a clean system-light surface in Light mode while
+    /// retaining the existing material treatment in Dark mode.
+    func lightModeReadableMaterial<S: Shape>(in shape: S) -> some View {
+        modifier(LightModeReadableMaterialModifier(shape: shape))
+    }
+
+    func lightModeReadableMaterial() -> some View {
+        lightModeReadableMaterial(in: Rectangle())
+    }
+}
+
+private struct LightModeReadableMaterialModifier<S: Shape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if colorScheme == .light {
+                    shape.fill(Color(uiColor: .secondarySystemBackground))
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                }
+            }
+            .allowsHitTesting(false)
+    }
 }

@@ -47,10 +47,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
-        CURRENT_PROJECT_VERSION: "19"
-        MARKETING_VERSION: "1.1.17"
-        INFOPLIST_KEY_CFBundleVersion: "19"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.17"
+        CURRENT_PROJECT_VERSION: "20"
+        MARKETING_VERSION: "1.1.18"
+        INFOPLIST_KEY_CFBundleVersion: "20"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.18"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
@@ -59,6 +59,7 @@ targets:
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Allow location to set your current city, local time, prayer times, and weather, or to calibrate the Qibla compass. The selected city is stored on this device; coordinates are sent to AlAdhan and Open-Meteo to retrieve prayer times and weather."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Use Face ID to protect access to your private Prayer Tracker and prayer history."
         ASSETCATALOG_COMPILER_APPICON_NAME: ZakhoPrayerAppIcon
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -80,10 +81,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
-        CURRENT_PROJECT_VERSION: "19"
-        MARKETING_VERSION: "1.1.17"
-        INFOPLIST_KEY_CFBundleVersion: "19"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.17"
+        CURRENT_PROJECT_VERSION: "20"
+        MARKETING_VERSION: "1.1.18"
+        INFOPLIST_KEY_CFBundleVersion: "20"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.18"
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
         GENERATE_INFOPLIST_FILE: YES

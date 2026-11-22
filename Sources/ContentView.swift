@@ -64,14 +64,14 @@ struct ContentView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea()
 
-            if isImmersive || selectedTab != .prayer {
+            if isImmersive || (selectedTab != .prayer && appDisplayModeName == AppDisplayMode.dark.rawValue) {
                 BridgeScene(isVisible: isImmersive || (!isShowingSettings && !isShowingWeatherDetails))
                     .ignoresSafeArea()
             }
 
             // Keep the deliberately light scene labels readable when the user
             // selects Light mode without forcing the whole app dark.
-            if appDisplayModeName == AppDisplayMode.normal.rawValue {
+            if appDisplayModeName == AppDisplayMode.normal.rawValue && (isImmersive || selectedTab == .prayer) {
                 Color.black.opacity(0.16)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)

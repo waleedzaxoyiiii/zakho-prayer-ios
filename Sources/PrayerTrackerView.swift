@@ -1,11 +1,15 @@
 import SwiftUI
+import LocalAuthentication
+import UniformTypeIdentifiers
 
 public struct PrayerTrackerPage: View {
     @StateObject private var store: PrayerTrackerStore
     @EnvironmentObject private var prayerViewModel: PrayerViewModel
     @Environment(\.appAccent) private var accent
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("app.language") private var language = "en"
     @AppStorage("prayerTracker.weeklyGoal.v1") private var weeklyGoal = 5
+    @AppStorage("prayerTracker.faceIDLockEnabled.v1") private var faceIDLockEnabled = false
     @State private var selectedDay = Date()
     @State private var displayedMonth = Date()
     @State private var displayedYear = Calendar.current.component(.year, from: Date())
@@ -15,6 +19,16 @@ public struct PrayerTrackerPage: View {
     @State private var draftStatuses: [PrayerTrackerPrayer: PrayerTrackerStatus] = [:]
     @State private var draftJumuah: PrayerTrackerTriState = .unrecorded
     @State private var draftMosque: PrayerTrackerTriState = .unrecorded
+    @State private var isAuthenticated = false
+    @State private var isAuthenticating = false
+    @State private var authenticationMessage: String?
+    @State private var showingBackupExporter = false
+    @State private var showingBackupImporter = false
+    @State private var backupDocument = PrayerTrackerBackupDocument()
+    @State private var pendingRestoreData: Data?
+    @State private var showingRestoreConfirmation = false
+    @State private var showingBackupAlert = false
+    @State private var backupAlertMessage = ""
 
     public init(store: PrayerTrackerStore = PrayerTrackerStore(calendar: PrayerTrackerPage.selectedCityCalendar(), enableICloudSync: UserDefaults.standard.bool(forKey: PrayerTrackerStore.cloudSyncEnabledKey))) {
         _store = StateObject(wrappedValue: store)
@@ -22,22 +36,38 @@ public struct PrayerTrackerPage: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    dayEditor
-                    statsCard
-                    annualCalendar
-                    monthCalendar
-                    goalCard
-                    syncCard
-                    reminderCard
-                    historyButton
+            Group {
+                if faceIDLockEnabled && !isAuthenticated {
+                    trackerPrivacyLock
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 16) {
+                                header
+                                dayEditor
+                                    .id("tracker-selected-day-details")
+                                statsCard
+                                annualCalendar
+                                monthCalendar(proxy: proxy)
+                                goalCard
+                                syncCard
+                                backupPrivacyCard
+                                reminderCard
+                                historyButton
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
+                        }
+                        .accessibilityIdentifier("prayer-tracker-scroll")
+                        .background(Color(uiColor: .systemGroupedBackground))
+                        .onChange(of: selectedDay) { _ in
+                            withAnimation(.easeInOut(duration: 0.24)) {
+                                proxy.scrollTo("tracker-selected-day-details", anchor: .top)
+                            }
+                        }
+                    }
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
             }
-            .accessibilityIdentifier("prayer-tracker-scroll")
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(t("Prayer tracker", "متابعة الصلاة"))
             .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +78,158 @@ public struct PrayerTrackerPage: View {
                 selectedDay = today
                 displayedMonth = monthStart(today)
                 displayedYear = cityCalendar.component(.year, from: today)
+                if faceIDLockEnabled {
+                    isAuthenticated = false
+                    Task { await authenticateTracker() }
+                } else {
+                    isAuthenticated = true
+                }
             }
+            .onChange(of: faceIDLockEnabled) { enabled in
+                if enabled {
+                    isAuthenticated = false
+                    Task { await authenticateTracker() }
+                } else {
+                    isAuthenticated = true
+                    authenticationMessage = nil
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase != .active, faceIDLockEnabled {
+                    isAuthenticated = false
+                    authenticationMessage = nil
+                }
+            }
+            .fileExporter(
+                isPresented: $showingBackupExporter,
+                document: backupDocument,
+                contentType: .json,
+                defaultFilename: "ZakhoPrayer-Tracker-Backup"
+            ) { result in
+                switch result {
+                case .success:
+                    showBackupMessage(t("Backup saved. You can choose iCloud Drive in Files for off-device storage.", "تم حفظ النسخة. يمكنك اختيار iCloud Drive في تطبيق الملفات لحفظها خارج الجهاز."))
+                case .failure(let error):
+                    showBackupMessage(t("Could not save the tracker backup: \(error.localizedDescription)", "تعذر حفظ نسخة السجل: \(error.localizedDescription)"))
+                }
+            }
+            .fileImporter(
+                isPresented: $showingBackupImporter,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false,
+                onCompletion: handleBackupImport
+            )
+            .alert(t("Tracker backup", "نسخة سجل الصلاة"), isPresented: $showingBackupAlert) {
+                Button(t("OK", "حسنًا"), role: .cancel) { }
+            } message: {
+                Text(backupAlertMessage)
+            }
+            .confirmationDialog(
+                t("Restore tracker backup?", "استعادة نسخة سجل الصلاة؟"),
+                isPresented: $showingRestoreConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button(t("Merge backup with this device", "دمج النسخة مع هذا الجهاز")) {
+                    restorePendingBackup()
+                }
+                Button(t("Cancel", "إلغاء"), role: .cancel) { pendingRestoreData = nil }
+            } message: {
+                Text(t("Saved days are merged. Newer entries are kept, and nothing in local history is deleted.", "سيتم دمج الأيام المحفوظة مع الاحتفاظ بالأحدث، ولن يُحذف شيء من السجل المحلي."))
+            }
+        }
+    }
+
+    private var trackerPrivacyLock: some View {
+        VStack(spacing: 15) {
+            Image(systemName: "faceid")
+                .font(.system(size: 42, weight: .medium))
+                .foregroundStyle(accent)
+            Text(t("Prayer Tracker is locked", "سجل الصلاة مقفل"))
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
+            Text(authenticationMessage ?? t("Unlock to view your private prayer history. Face ID is used when available, with your device passcode as a fallback.", "افتح القفل لعرض سجل صلواتك الخاص. يُستخدم Face ID عند توفره، مع رمز دخول الجهاز كخيار بديل."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                Task { await authenticateTracker() }
+            } label: {
+                if isAuthenticating {
+                    ProgressView().tint(.white)
+                } else {
+                    Label(t("Unlock with Face ID", "فتح باستخدام Face ID"), systemImage: "faceid")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(accent)
+            .disabled(isAuthenticating)
+            .accessibilityIdentifier("tracker-unlock-face-id")
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .accessibilityIdentifier("tracker-privacy-lock")
+    }
+
+    @MainActor
+    private func authenticateTracker() async {
+        guard faceIDLockEnabled else { isAuthenticated = true; return }
+        guard !isAuthenticating else { return }
+        isAuthenticating = true
+        authenticationMessage = nil
+        let context = LAContext()
+        context.localizedCancelTitle = t("Cancel", "إلغاء")
+        var policyError: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &policyError) else {
+            authenticationMessage = t("Set up Face ID or a device passcode in iPhone Settings to use this lock.", "أعد إعداد Face ID أو رمز دخول الجهاز من إعدادات iPhone لاستخدام هذا القفل.")
+            isAuthenticating = false
+            return
+        }
+        do {
+            isAuthenticated = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: t("Unlock your private prayer history", "افتح سجل صلواتك الخاص")
+            )
+        } catch {
+            authenticationMessage = t("Authentication was not completed. Try again to open your prayer history.", "لم يكتمل التحقق. حاول مجددًا لفتح سجل صلواتك.")
+        }
+        isAuthenticating = false
+    }
+
+    private func showBackupMessage(_ message: String) {
+        backupAlertMessage = message
+        showingBackupAlert = true
+    }
+
+    private func handleBackupImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let hasScope = url.startAccessingSecurityScopedResource()
+            defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
+            do {
+                pendingRestoreData = try Data(contentsOf: url)
+                showingRestoreConfirmation = true
+            } catch {
+                showBackupMessage(t("Could not read the selected backup: \(error.localizedDescription)", "تعذرت قراءة النسخة المحددة: \(error.localizedDescription)"))
+            }
+        case .failure(let error):
+            showBackupMessage(t("Could not open the selected backup: \(error.localizedDescription)", "تعذر فتح النسخة المحددة: \(error.localizedDescription)"))
+        }
+    }
+
+    private func restorePendingBackup() {
+        guard let data = pendingRestoreData else { return }
+        pendingRestoreData = nil
+        do {
+            let restored = try store.restoreBackup(from: data)
+            showBackupMessage(restored == 0
+                ? t("No newer records were found; your local history is unchanged.", "لم توجد سجلات أحدث؛ لم يتغير سجل جهازك.")
+                : t("Restored \(restored) day record(s). Your local history remains saved on this device.", "تمت استعادة سجلات \(restored) يومًا. وما زال سجل جهازك محفوظًا محليًا."))
+        } catch {
+            showBackupMessage(t("This file could not be restored: \(error.localizedDescription)", "تعذرت استعادة هذا الملف: \(error.localizedDescription)"))
         }
     }
 
@@ -321,7 +502,7 @@ public struct PrayerTrackerPage: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var monthCalendar: some View {
+    private func monthCalendar(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(t("Monthly overview", "نظرة شهرية")).font(.headline)
@@ -343,7 +524,7 @@ public struct PrayerTrackerPage: View {
                     Text(weekdaySymbols[index]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 ForEach(monthDays.indices, id: \.self) { index in
-                    if let day = monthDays[index] { dayCell(day) } else { Color.clear.frame(height: 36) }
+                    if let day = monthDays[index] { dayCell(day, proxy: proxy) } else { Color.clear.frame(height: 36) }
                 }
             }
             HStack(spacing: 7) {
@@ -356,7 +537,7 @@ public struct PrayerTrackerPage: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func dayCell(_ day: Date) -> some View {
+    private func dayCell(_ day: Date, proxy: ScrollViewProxy) -> some View {
         let count = store.record(for: day).recordedCount
         return Button { selectDay(day) } label: {
             VStack(spacing: 3) {
@@ -370,6 +551,13 @@ public struct PrayerTrackerPage: View {
         .foregroundStyle(.primary)
         .disabled(isEditingDay)
         .accessibilityLabel(dateText(day))
+        .accessibilityValue(t("\(count) of 5 prayers recorded", "\(count) من 5 صلوات مسجلة"))
+        .accessibilityIdentifier(dayAccessibilityIdentifier(day))
+        .simultaneousGesture(TapGesture().onEnded {
+            withAnimation(.easeInOut(duration: 0.24)) {
+                proxy.scrollTo("tracker-selected-day-details", anchor: .top)
+            }
+        })
     }
 
     private var statsCard: some View {
@@ -433,6 +621,58 @@ public struct PrayerTrackerPage: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var backupPrivacyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: $faceIDLockEnabled) {
+                Label(t("Face ID lock", "قفل Face ID"), systemImage: "faceid")
+                    .font(.headline)
+            }
+            .tint(accent)
+            .accessibilityIdentifier("tracker-face-id-lock-toggle")
+
+            Text(t("Protects only this Prayer Tracker and its history. Face ID is used when available; your device passcode is the fallback.", "يحمي سجل الصلاة وسجل الأيام فقط. يُستخدم Face ID عند توفره، ورمز دخول الجهاز هو البديل."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            Label(t("Backup & restore", "النسخ الاحتياطي والاستعادة"), systemImage: "externaldrive.badge.icloud")
+                .font(.headline)
+            Text(t("Export a JSON copy and choose iCloud Drive in Files to keep it off-device. Restore merges saved days without deleting newer local records; tracking itself always works offline.", "صدّر نسخة JSON واختر iCloud Drive في تطبيق الملفات لحفظها خارج الجهاز. تدمج الاستعادة الأيام من دون حذف السجلات المحلية الأحدث؛ ويستمر التتبع محليًا دون إنترنت."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Button(action: beginBackupExport) {
+                    Label(t("Export backup", "تصدير نسخة"), systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(accent)
+                .accessibilityIdentifier("tracker-export-backup")
+
+                Button { showingBackupImporter = true } label: {
+                    Label(t("Restore", "استعادة"), systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(accent)
+                .accessibilityIdentifier("tracker-import-backup")
+            }
+        }
+        .padding(16)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func beginBackupExport() {
+        do {
+            backupDocument = PrayerTrackerBackupDocument(data: try store.exportBackupData())
+            showingBackupExporter = true
+        } catch {
+            showBackupMessage(t("Could not prepare the tracker backup: \(error.localizedDescription)", "تعذر إعداد نسخة سجل الصلاة: \(error.localizedDescription)"))
+        }
     }
 
     private var reminderCard: some View {
@@ -569,6 +809,10 @@ public struct PrayerTrackerPage: View {
     private func yearDate(_ year: Int, month: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? Date() }
     private func monthStart(_ date: Date) -> Date { calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date }
     private func dayNumber(_ date: Date) -> String { String(calendar.component(.day, from: date)) }
+    private func dayAccessibilityIdentifier(_ date: Date) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "tracker-day-%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+    }
     private func formattedDate(_ date: Date, dateFormat: String) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
@@ -665,5 +909,26 @@ public struct PrayerTrackerPage: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = PrayerCityStore.load().timeZone
         return calendar
+    }
+}
+
+private struct PrayerTrackerBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+
+    var data: Data
+
+    init(data: Data = Data()) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

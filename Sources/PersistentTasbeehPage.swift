@@ -241,16 +241,16 @@ struct PersistentTasbeehPage: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(item.displayTitle)
                                     .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.primary)
                                 if !AppLanguage.isArabic {
                                     Text(item.arabic)
                                         .font(.system(size: 22, weight: .regular))
-                                        .foregroundStyle(.white.opacity(0.94))
+                                        .foregroundStyle(.primary.opacity(0.94))
                                         .accessibilityIdentifier("tasbeeh-arabic-\(item.id)")
                                 }
                                 Text(item.displayMeaning)
                                     .font(.system(size: 11, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.68))
+                                    .foregroundStyle(.primary.opacity(0.68))
                                     .multilineTextAlignment(.leading)
                             }
                             Spacer(minLength: 6)
@@ -261,21 +261,21 @@ struct PersistentTasbeehPage: View {
                                         .foregroundStyle(accent)
                                     Text("\(Int((progress.fraction * 100).rounded()))%")
                                         .font(.system(size: 10, weight: .medium, design: .rounded))
-                                        .foregroundStyle(.white.opacity(0.58))
+                                        .foregroundStyle(.primary.opacity(0.58))
                                 } else {
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(0.5))
+                                        .foregroundStyle(.primary.opacity(0.5))
                                 }
                             }
                         }
                         .padding(15)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-                        .readableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                        .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                                .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                                .strokeBorder(.primary.opacity(0.13), lineWidth: 1)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -301,7 +301,7 @@ struct PersistentTasbeehPage: View {
                 } label: {
                     Label("All remembrances", systemImage: "chevron.left")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(.primary.opacity(0.82))
                 }
                 .accessibilityLabel("Back to remembrances list")
                 .accessibilityIdentifier("tasbeeh-back-to-list")
@@ -309,21 +309,21 @@ struct PersistentTasbeehPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.displayTitle)
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     if !AppLanguage.isArabic {
                         Text(item.arabic)
                             .font(.system(size: 28))
-                            .foregroundStyle(.white.opacity(0.95))
+                            .foregroundStyle(.primary.opacity(0.95))
                             .accessibilityIdentifier("tasbeeh-arabic-\(item.id)")
                     }
                     Text(item.displayMeaning)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.primary.opacity(0.7))
                 }
 
                 VStack(spacing: 17) {
                     ZStack {
-                        Circle().stroke(.white.opacity(0.12), lineWidth: 10)
+                        Circle().stroke(.primary.opacity(0.12), lineWidth: 10)
                         Circle()
                             .trim(from: 0, to: progress.fraction)
                             .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
@@ -331,13 +331,13 @@ struct PersistentTasbeehPage: View {
                         VStack(spacing: 3) {
                             Text("\(progress.count)")
                                 .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .contentTransition(.numericText())
                                 .accessibilityIdentifier("tasbeeh-count")
                             Text(AppLanguage.text(english: "OF \(progress.target)", arabic: "من \(progress.target)"))
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .tracking(1.5)
-                                .foregroundStyle(.white.opacity(0.62))
+                                .foregroundStyle(.primary.opacity(0.62))
                                 .accessibilityIdentifier("tasbeeh-target")
                         }
                     }
@@ -348,7 +348,7 @@ struct PersistentTasbeehPage: View {
 
                     Text(AppLanguage.text(english: "\(progress.remaining) remaining", arabic: "المتبقي \(progress.remaining)"))
                         .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(.primary.opacity(0.78))
                         .accessibilityIdentifier("tasbeeh-remaining")
 
                     Button { store.increment() } label: {
@@ -367,15 +367,15 @@ struct PersistentTasbeehPage: View {
                     Button { store.reset() } label: {
                         Label("Reset count", systemImage: "arrow.counterclockwise")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(.primary.opacity(0.8))
                     }
                     .accessibilityLabel("Reset tasbeeh count")
                     .accessibilityIdentifier("reset-tasbeeh-count")
                 }
                 .padding(19)
                 .frame(maxWidth: .infinity)
-                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .lightModeReadableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 1))
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -389,7 +389,7 @@ struct PersistentTasbeehPage: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Target")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(.primary.opacity(0.7))
             HStack(spacing: 8) {
                 targetButton(33, current: current, identifier: "tasbeeh-target-33")
                 targetButton(100, current: current, identifier: "tasbeeh-target-100")
@@ -404,10 +404,10 @@ struct PersistentTasbeehPage: View {
         Button { store.setTarget(value) } label: {
             Text("\(value)")
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(current == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .white.opacity(0.82))
+                .foregroundStyle(current == value ? Color(red: 0.10, green: 0.11, blue: 0.13) : .primary.opacity(0.82))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(current == value ? accent : .white.opacity(0.08), in: Capsule())
+                .background(current == value ? accent : .primary.opacity(0.08), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Set target to \(value)")
@@ -418,10 +418,10 @@ struct PersistentTasbeehPage: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Tasbeeh")
                 .font(.system(size: 29, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text("Choose a remembrance to begin counting")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(.primary.opacity(0.7))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
@@ -444,10 +444,10 @@ private struct CustomTargetEntry: View {
                 .keyboardType(.numberPad)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14, weight: .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 12)
                 .frame(height: 40)
-                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityLabel("Custom target")
                 .accessibilityIdentifier("tasbeeh-custom-target")
             Button("Apply") {
