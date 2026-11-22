@@ -110,23 +110,17 @@ final class ZakhoPrayerUITests: XCTestCase {
 
         var cityCalendar = Calendar(identifier: .gregorian)
         cityCalendar.timeZone = TimeZone(identifier: "Asia/Baghdad")!
-        let now = Date()
-        let year = cityCalendar.component(.year, from: now)
-        let month = cityCalendar.component(.month, from: now)
-        let dayElevenID = String(format: "tracker-day-%04d-%02d-11", year, month)
-        let dayTwelveID = String(format: "tracker-day-%04d-%02d-12", year, month)
-        let monthTitle = app.descendants(matching: .any).matching(identifier: "tracker-monthly-month").firstMatch
-        for _ in 0..<16 where !monthTitle.isHittable { tracker.swipeUp() }
-        XCTAssertTrue(monthTitle.waitForExistence(timeout: 5))
+        let today = cityCalendar.startOfDay(for: Date())
+        let dayOfMonth = cityCalendar.component(.day, from: today)
+        guard dayOfMonth > 1 else { throw XCTSkip("A previous date in this month is needed for this history review test.") }
+        let targetDay = try XCTUnwrap(cityCalendar.date(byAdding: .day, value: -1, to: today))
+        let components = cityCalendar.dateComponents([.year, .month, .day], from: targetDay)
+        let targetDayID = String(format: "tracker-day-%04d-%02d-%02d", components.year!, components.month!, components.day!)
+        let todayLabel = app.staticTexts["tracker-editor-day-date"].label
 
-        let dayEleven = app.buttons[dayElevenID]
-        for _ in 0..<16 where !dayEleven.isHittable { tracker.swipeUp() }
-        XCTAssertTrue(dayEleven.waitForExistence(timeout: 5), "Every day in the displayed month has a selectable calendar cell.")
-        dayEleven.tap()
-
-        let editButton = app.buttons["tracker-edit-day"]
-        XCTAssertTrue(editButton.waitForExistence(timeout: 5))
-        editButton.tap()
+        app.buttons["tracker-previous-day"].tap()
+        XCTAssertTrue(app.staticTexts["tracker-editor-day-date"].label.contains(String(components.day!)))
+        app.buttons["tracker-edit-day"].tap()
         setTrackerPrayerStatus("Fajr", to: "onTime")
         setTrackerPrayerStatus("Dhuhr", to: "late")
         setTrackerPrayerStatus("Asr", to: "notPrayed")
@@ -134,13 +128,22 @@ final class ZakhoPrayerUITests: XCTestCase {
         setTrackerPrayerStatus("Isha", to: "onTime")
         app.buttons["tracker-save-day"].tap()
 
-        let dayTwelve = app.buttons[dayTwelveID]
-        for _ in 0..<16 where !dayTwelve.isHittable { tracker.swipeUp() }
-        XCTAssertTrue(dayTwelve.waitForExistence(timeout: 5))
-        dayTwelve.tap()
-        for _ in 0..<16 where !dayEleven.isHittable { tracker.swipeUp() }
-        XCTAssertTrue(dayEleven.isHittable)
-        dayEleven.tap()
+        app.buttons["tracker-next-day"].tap()
+        XCTAssertEqual(app.staticTexts["tracker-editor-day-date"].label, todayLabel)
+
+        let monthTitle = app.descendants(matching: .any).matching(identifier: "tracker-monthly-month").firstMatch
+        for _ in 0..<16 where !monthTitle.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(monthTitle.waitForExistence(timeout: 5))
+        let targetDayButton = app.buttons[targetDayID]
+        for _ in 0..<16 where !targetDayButton.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(targetDayButton.waitForExistence(timeout: 5), "Every day in the displayed month has a selectable calendar cell.")
+        targetDayButton.tap()
+        XCTAssertTrue(targetDayButton.isHittable, "Choosing a date must not scroll away from the monthly calendar.")
+
+        let historyDate = app.staticTexts["tracker-history-selected-date"]
+        for _ in 0..<16 where !historyDate.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(historyDate.waitForExistence(timeout: 5))
+        XCTAssertTrue(historyDate.label.contains(String(components.day!)))
 
         let expectedStatuses = [
             "Fajr": "On time",
@@ -151,10 +154,128 @@ final class ZakhoPrayerUITests: XCTestCase {
         ]
         for (prayer, expected) in expectedStatuses {
             let status = app.descendants(matching: .any)
-                .matching(identifier: "tracker-saved-status-\(prayer)").firstMatch
+                .matching(identifier: "tracker-history-status-\(prayer)").firstMatch
             XCTAssertTrue(status.waitForExistence(timeout: 5), "Missing saved status for \(prayer).")
-            XCTAssertEqual(status.label, expected, "The saved day must retain \(prayer)'s status when revisited.")
+            XCTAssertEqual(status.label, expected, "The read-only history card must show the saved status for \(prayer).")
         }
+        XCTAssertEqual(app.staticTexts["tracker-editor-day-date"].label, todayLabel, "Calendar review must not change the editor's day.")
+    }
+
+    func testPastFridayHasFridayHighlightAndMosqueChoiceOnlyAfterPrayer() throws {
+        app.buttons["Tracker"].tap()
+        let tracker = app.scrollViews["prayer-tracker-scroll"]
+        XCTAssertTrue(tracker.waitForExistence(timeout: 10))
+
+        var cityCalendar = Calendar(identifier: .gregorian)
+        cityCalendar.timeZone = TimeZone(identifier: "Asia/Baghdad")!
+        let today = cityCalendar.startOfDay(for: Date())
+        let weekday = cityCalendar.component(.weekday, from: today)
+        let daysSinceFriday = (weekday - 6 + 7) % 7
+        let daysBack = daysSinceFriday == 0 ? 7 : daysSinceFriday
+        let pastFriday = try XCTUnwrap(cityCalendar.date(byAdding: .day, value: -daysBack, to: today))
+        guard cityCalendar.isDate(today, equalTo: pastFriday, toGranularity: .month) else {
+            throw XCTSkip("No previous Friday is available in this month's calendar.")
+        }
+        let components = cityCalendar.dateComponents([.year, .month, .day], from: pastFriday)
+        let pastFridayID = String(format: "tracker-day-%04d-%02d-%02d", components.year!, components.month!, components.day!)
+
+        let previousDay = app.buttons["tracker-previous-day"]
+        for _ in 0..<daysBack { previousDay.tap() }
+        XCTAssertTrue(app.staticTexts["tracker-editor-day-date"].label.contains(String(components.day!)))
+        app.buttons["tracker-edit-day"].tap()
+        let prayedPicker = app.descendants(matching: .any).matching(identifier: "tracker-friday-prayed-picker").firstMatch
+        let mosquePicker = app.descendants(matching: .any).matching(identifier: "tracker-friday-mosque-picker").firstMatch
+        XCTAssertTrue(prayedPicker.waitForExistence(timeout: 5), "Friday has its own Jumu'ah prayer question.")
+
+        prayedPicker.tap()
+        let noOption = app.buttons.matching(identifier: "No").firstMatch
+        XCTAssertTrue(noOption.waitForExistence(timeout: 5))
+        noOption.tap()
+        XCTAssertFalse(mosquePicker.exists, "The mosque question is not shown when Jumu'ah was not prayed.")
+        prayedPicker.tap()
+        let yesOption = app.buttons.matching(identifier: "Yes").firstMatch
+        XCTAssertTrue(yesOption.waitForExistence(timeout: 5))
+        yesOption.tap()
+        XCTAssertTrue(mosquePicker.waitForExistence(timeout: 5))
+        mosquePicker.tap()
+        let mosqueYesOption = app.buttons.matching(identifier: "Yes").firstMatch
+        XCTAssertTrue(mosqueYesOption.waitForExistence(timeout: 5))
+        mosqueYesOption.tap()
+        app.buttons["tracker-save-day"].tap()
+        XCTAssertEqual(app.staticTexts["tracker-editor-friday-prayed-status"].label, "Yes")
+        XCTAssertEqual(app.staticTexts["tracker-editor-friday-mosque-status"].label, "Yes")
+
+        let nextDay = app.buttons["tracker-next-day"]
+        for _ in 0..<daysBack { nextDay.tap() }
+        let todayEditorLabel = app.staticTexts["tracker-editor-day-date"].label
+
+        let monthTitle = app.descendants(matching: .any).matching(identifier: "tracker-monthly-month").firstMatch
+        for _ in 0..<16 where !monthTitle.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(monthTitle.waitForExistence(timeout: 5))
+
+        let fridayButton = app.buttons[pastFridayID]
+        for _ in 0..<16 where !fridayButton.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(fridayButton.waitForExistence(timeout: 5))
+        XCTAssertTrue((fridayButton.value as? String)?.contains("Friday") == true, "Friday cells must be identified and highlighted distinctly.")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "tracker-friday-legend").firstMatch.exists)
+        fridayButton.tap()
+        XCTAssertTrue(fridayButton.isHittable, "Selecting a past Friday must not scroll away from the calendar.")
+
+        let historyDate = app.staticTexts["tracker-history-selected-date"]
+        for _ in 0..<16 where !historyDate.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(historyDate.waitForExistence(timeout: 5))
+        XCTAssertTrue(historyDate.label.contains(String(components.day!)))
+        XCTAssertEqual(app.staticTexts["tracker-history-friday-prayed-status"].label, "Yes")
+        XCTAssertEqual(app.staticTexts["tracker-history-friday-mosque-status"].label, "Yes")
+        XCTAssertEqual(app.staticTexts["tracker-editor-day-date"].label, todayEditorLabel, "Selecting Friday in the calendar must not change today's prayer editor.")
+    }
+
+    func testTrackerPrivacyAndBackupControlsAreOnlyInSettings() throws {
+        app.buttons["Tracker"].tap()
+        let tracker = app.scrollViews["prayer-tracker-scroll"]
+        XCTAssertTrue(tracker.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.switches["tracker-face-id-lock-toggle"].exists)
+        XCTAssertFalse(app.buttons["tracker-export-backup"].exists)
+        XCTAssertFalse(app.buttons["tracker-import-backup"].exists)
+
+        app.buttons["Prayer"].tap()
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !app.buttons["open-settings"].isHittable { home.swipeDown() }
+        app.buttons["open-settings"].tap()
+        let category = app.buttons["settings-category-tracker-privacy"]
+        XCTAssertTrue(category.waitForExistence(timeout: 5))
+        category.tap()
+        XCTAssertTrue(app.switches["tracker-face-id-lock-toggle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tracker-export-backup"].exists)
+        XCTAssertTrue(app.buttons["tracker-import-backup"].exists)
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings-done"].tap()
+    }
+
+    func testPrayerNotificationSoundPickerOffersTakbirAndShortAdhan() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        for _ in 0..<3 where !app.buttons["open-settings"].isHittable { home.swipeDown() }
+        app.buttons["open-settings"].tap()
+        openSettingsCategory("Notifications")
+
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        let fajrRow = app.descendants(matching: .any).matching(identifier: "prayer-reminder-row-Fajr").firstMatch
+        for _ in 0..<12 where !fajrRow.isHittable { form.swipeUp() }
+        XCTAssertTrue(fajrRow.waitForExistence(timeout: 5))
+        fajrRow.tap()
+
+        let soundPicker = app.descendants(matching: .any).matching(identifier: "prayer-reminder-sound-Fajr").firstMatch
+        XCTAssertTrue(soundPicker.waitForExistence(timeout: 5))
+        soundPicker.tap()
+        XCTAssertTrue(app.buttons["iPhone default"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Takbir"].exists)
+        XCTAssertTrue(app.buttons["Short Adhan"].exists)
+        app.buttons["iPhone default"].tap()
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings-done"].tap()
     }
 
     func testPrayerNotificationSettingsArePerPrayerAndOffUntilEnabled() throws {

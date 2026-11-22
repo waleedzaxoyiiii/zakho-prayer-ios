@@ -1,6 +1,5 @@
 import SwiftUI
 import LocalAuthentication
-import UniformTypeIdentifiers
 
 public struct PrayerTrackerPage: View {
     @StateObject private var store: PrayerTrackerStore
@@ -10,10 +9,12 @@ public struct PrayerTrackerPage: View {
     @AppStorage("app.language") private var language = "en"
     @AppStorage("prayerTracker.weeklyGoal.v1") private var weeklyGoal = 5
     @AppStorage("prayerTracker.faceIDLockEnabled.v1") private var faceIDLockEnabled = false
+    @State private var editorDay = Date()
     @State private var selectedDay = Date()
+    @State private var hasInitializedSelection = false
     @State private var displayedMonth = Date()
     @State private var displayedYear = Calendar.current.component(.year, from: Date())
-    @State private var statsScope = PrayerTrackerStatsPeriod.week
+    @State private var statsScope = PrayerTrackerStatsPeriod.day
     @State private var showingHistory = false
     @State private var isEditingDay = false
     @State private var draftStatuses: [PrayerTrackerPrayer: PrayerTrackerStatus] = [:]
@@ -22,13 +23,6 @@ public struct PrayerTrackerPage: View {
     @State private var isAuthenticated = false
     @State private var isAuthenticating = false
     @State private var authenticationMessage: String?
-    @State private var showingBackupExporter = false
-    @State private var showingBackupImporter = false
-    @State private var backupDocument = PrayerTrackerBackupDocument()
-    @State private var pendingRestoreData: Data?
-    @State private var showingRestoreConfirmation = false
-    @State private var showingBackupAlert = false
-    @State private var backupAlertMessage = ""
 
     public init(store: PrayerTrackerStore = PrayerTrackerStore(calendar: PrayerTrackerPage.selectedCityCalendar(), enableICloudSync: UserDefaults.standard.bool(forKey: PrayerTrackerStore.cloudSyncEnabledKey))) {
         _store = StateObject(wrappedValue: store)
@@ -40,32 +34,24 @@ public struct PrayerTrackerPage: View {
                 if faceIDLockEnabled && !isAuthenticated {
                     trackerPrivacyLock
                 } else {
-                    ScrollViewReader { proxy in
-                        ScrollView(showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 16) {
-                                header
-                                dayEditor
-                                    .id("tracker-selected-day-details")
-                                statsCard
-                                annualCalendar
-                                monthCalendar(proxy: proxy)
-                                goalCard
-                                syncCard
-                                backupPrivacyCard
-                                reminderCard
-                                historyButton
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 14)
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            header
+                            dayEditor
+                            annualCalendar
+                            monthCalendar()
+                            selectedDayHistory
+                            statsCard
+                            goalCard
+                            syncCard
+                            reminderCard
+                            historyButton
                         }
-                        .accessibilityIdentifier("prayer-tracker-scroll")
-                        .background(Color(uiColor: .systemGroupedBackground))
-                        .onChange(of: selectedDay) { _ in
-                            withAnimation(.easeInOut(duration: 0.24)) {
-                                proxy.scrollTo("tracker-selected-day-details", anchor: .top)
-                            }
-                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
                     }
+                    .accessibilityIdentifier("prayer-tracker-scroll")
+                    .background(Color(uiColor: .systemGroupedBackground))
                 }
             }
             .background(Color(uiColor: .systemGroupedBackground))
@@ -73,11 +59,15 @@ public struct PrayerTrackerPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showingHistory) { historySheet }
             .onAppear {
-                let cityCalendar = store.calendar
-                let today = cityCalendar.startOfDay(for: Date())
-                selectedDay = today
-                displayedMonth = monthStart(today)
-                displayedYear = cityCalendar.component(.year, from: today)
+                if !hasInitializedSelection {
+                    let cityCalendar = store.calendar
+                    let today = cityCalendar.startOfDay(for: Date())
+                    editorDay = today
+                    selectedDay = today
+                    displayedMonth = monthStart(today)
+                    displayedYear = cityCalendar.component(.year, from: today)
+                    hasInitializedSelection = true
+                }
                 if faceIDLockEnabled {
                     isAuthenticated = false
                     Task { await authenticateTracker() }
@@ -88,7 +78,7 @@ public struct PrayerTrackerPage: View {
             .onChange(of: faceIDLockEnabled) { enabled in
                 if enabled {
                     isAuthenticated = false
-                    Task { await authenticateTracker() }
+                    authenticationMessage = nil
                 } else {
                     isAuthenticated = true
                     authenticationMessage = nil
@@ -99,42 +89,6 @@ public struct PrayerTrackerPage: View {
                     isAuthenticated = false
                     authenticationMessage = nil
                 }
-            }
-            .fileExporter(
-                isPresented: $showingBackupExporter,
-                document: backupDocument,
-                contentType: .json,
-                defaultFilename: "ZakhoPrayer-Tracker-Backup"
-            ) { result in
-                switch result {
-                case .success:
-                    showBackupMessage(t("Backup saved. You can choose iCloud Drive in Files for off-device storage.", "تم حفظ النسخة. يمكنك اختيار iCloud Drive في تطبيق الملفات لحفظها خارج الجهاز."))
-                case .failure(let error):
-                    showBackupMessage(t("Could not save the tracker backup: \(error.localizedDescription)", "تعذر حفظ نسخة السجل: \(error.localizedDescription)"))
-                }
-            }
-            .fileImporter(
-                isPresented: $showingBackupImporter,
-                allowedContentTypes: [.json],
-                allowsMultipleSelection: false,
-                onCompletion: handleBackupImport
-            )
-            .alert(t("Tracker backup", "نسخة سجل الصلاة"), isPresented: $showingBackupAlert) {
-                Button(t("OK", "حسنًا"), role: .cancel) { }
-            } message: {
-                Text(backupAlertMessage)
-            }
-            .confirmationDialog(
-                t("Restore tracker backup?", "استعادة نسخة سجل الصلاة؟"),
-                isPresented: $showingRestoreConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button(t("Merge backup with this device", "دمج النسخة مع هذا الجهاز")) {
-                    restorePendingBackup()
-                }
-                Button(t("Cancel", "إلغاء"), role: .cancel) { pendingRestoreData = nil }
-            } message: {
-                Text(t("Saved days are merged. Newer entries are kept, and nothing in local history is deleted.", "سيتم دمج الأيام المحفوظة مع الاحتفاظ بالأحدث، ولن يُحذف شيء من السجل المحلي."))
             }
         }
     }
@@ -198,41 +152,6 @@ public struct PrayerTrackerPage: View {
         isAuthenticating = false
     }
 
-    private func showBackupMessage(_ message: String) {
-        backupAlertMessage = message
-        showingBackupAlert = true
-    }
-
-    private func handleBackupImport(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            let hasScope = url.startAccessingSecurityScopedResource()
-            defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
-            do {
-                pendingRestoreData = try Data(contentsOf: url)
-                showingRestoreConfirmation = true
-            } catch {
-                showBackupMessage(t("Could not read the selected backup: \(error.localizedDescription)", "تعذرت قراءة النسخة المحددة: \(error.localizedDescription)"))
-            }
-        case .failure(let error):
-            showBackupMessage(t("Could not open the selected backup: \(error.localizedDescription)", "تعذر فتح النسخة المحددة: \(error.localizedDescription)"))
-        }
-    }
-
-    private func restorePendingBackup() {
-        guard let data = pendingRestoreData else { return }
-        pendingRestoreData = nil
-        do {
-            let restored = try store.restoreBackup(from: data)
-            showBackupMessage(restored == 0
-                ? t("No newer records were found; your local history is unchanged.", "لم توجد سجلات أحدث؛ لم يتغير سجل جهازك.")
-                : t("Restored \(restored) day record(s). Your local history remains saved on this device.", "تمت استعادة سجلات \(restored) يومًا. وما زال سجل جهازك محفوظًا محليًا."))
-        } catch {
-            showBackupMessage(t("This file could not be restored: \(error.localizedDescription)", "تعذرت استعادة هذا الملف: \(error.localizedDescription)"))
-        }
-    }
-
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
@@ -257,16 +176,18 @@ public struct PrayerTrackerPage: View {
     private var dayEditor: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Button { selectDay(add(-1, to: selectedDay)) } label: {
+                Button { selectEditorDay(add(-1, to: editorDay)) } label: {
                     Image(systemName: "chevron.left")
                 }
                 .accessibilityLabel(t("Previous day", "اليوم السابق"))
                 .accessibilityIdentifier("tracker-previous-day")
-                .disabled(isEditingDay || calendar.component(.year, from: selectedDay) < currentCityYear || calendar.component(.year, from: add(-1, to: selectedDay)) < currentCityYear)
+                .disabled(isEditingDay || calendar.component(.year, from: editorDay) < currentCityYear || calendar.component(.year, from: add(-1, to: editorDay)) < currentCityYear)
 
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(dateText(selectedDay)).font(.headline)
+                    Text(dateText(editorDay))
+                        .font(.headline)
+                        .accessibilityIdentifier("tracker-editor-day-date")
                     Text(isEditingDay
                          ? t("Choose a color-coded status for each prayer", "اختر حالة ملوّنة لكل صلاة")
                          : t("Saved prayer statuses", "حالات الصلاة المحفوظة"))
@@ -275,12 +196,7 @@ public struct PrayerTrackerPage: View {
                 Spacer()
 
                 Button {
-                    let next = add(1, to: selectedDay)
-                    if calendar.component(.year, from: next) < currentCityYear {
-                        selectHistoricalRecord(next)
-                    } else {
-                        selectDay(next)
-                    }
+                    selectEditorDay(add(1, to: editorDay))
                 } label: {
                     Image(systemName: "chevron.right")
                 }
@@ -319,14 +235,14 @@ public struct PrayerTrackerPage: View {
             }
 
             ForEach(PrayerTrackerPrayer.allCases) { prayer in
-                prayerRow(prayer, status: isEditingDay ? (draftStatuses[prayer] ?? .unrecorded) : store.record(for: selectedDay).statuses[prayer] ?? .unrecorded)
+                prayerRow(prayer, status: isEditingDay ? (draftStatuses[prayer] ?? .unrecorded) : store.record(for: editorDay).statuses[prayer] ?? .unrecorded)
             }
 
-            if isFriday(selectedDay) {
+            if isFriday(editorDay) {
                 if isEditingDay {
                     fridayEditor
                 } else {
-                    fridaySummary
+                    fridaySummary(for: editorDay, idPrefix: "tracker-editor")
                 }
             }
         }
@@ -386,7 +302,7 @@ public struct PrayerTrackerPage: View {
     }
 
     private func beginEditingDay() {
-        let record = store.record(for: selectedDay)
+        let record = store.record(for: editorDay)
         draftStatuses = record.statuses
         draftJumuah = record.jumuahPrayed
         draftMosque = record.mosque
@@ -394,36 +310,92 @@ public struct PrayerTrackerPage: View {
     }
 
     private func saveDayDraft() {
-        store.saveDay(statuses: draftStatuses, jumuahPrayed: draftJumuah, mosque: draftMosque, on: selectedDay)
+        store.saveDay(statuses: draftStatuses, jumuahPrayed: draftJumuah, mosque: draftMosque, on: editorDay)
         isEditingDay = false
+    }
+
+    private func selectEditorDay(_ day: Date) {
+        guard !isEditingDay else { return }
+        guard calendar.component(.year, from: day) >= currentCityYear else { return }
+        editorDay = calendar.startOfDay(for: day)
     }
 
     private func selectDay(_ day: Date) {
         guard !isEditingDay else { return }
         guard calendar.component(.year, from: day) >= currentCityYear else { return }
         selectedDay = calendar.startOfDay(for: day)
+        statsScope = .day
         displayedMonth = monthStart(selectedDay)
         displayedYear = calendar.component(.year, from: selectedDay)
     }
 
-    // Previously saved records stay editable without reopening past calendar years.
     private func selectHistoricalRecord(_ day: Date) {
         guard !isEditingDay else { return }
         selectedDay = calendar.startOfDay(for: day)
-        if calendar.component(.year, from: day) >= currentCityYear {
+        statsScope = .day
+        if calendar.component(.year, from: selectedDay) >= currentCityYear {
             displayedMonth = monthStart(selectedDay)
             displayedYear = calendar.component(.year, from: selectedDay)
         }
     }
 
-    private var fridaySummary: some View {
-        VStack(alignment: .leading, spacing: 9) {
+    private func fridaySummary(for day: Date, idPrefix: String) -> some View {
+        let record = store.record(for: day)
+        return VStack(alignment: .leading, spacing: 9) {
             Divider().padding(.vertical, 2)
             Label(t("Friday · Jumu'ah", "الجمعة · صلاة الجمعة"), systemImage: "moon.stars.fill")
                 .font(.headline).foregroundStyle(accent)
-            triSummaryRow(title: t("Jumu'ah prayed", "أُديت صلاة الجمعة"), value: store.record(for: selectedDay).jumuahPrayed)
-            triSummaryRow(title: t("At a mosque", "في المسجد"), value: store.record(for: selectedDay).mosque)
+            triSummaryRow(
+                title: t("Did you pray Jumu'ah?", "هل صليت الجمعة؟"),
+                value: record.jumuahPrayed,
+                identifier: "\(idPrefix)-friday-prayed-status"
+            )
+            if record.jumuahPrayed == .yes {
+                triSummaryRow(
+                    title: t("Was it at a mosque?", "هل صليتها في مسجد؟"),
+                    value: record.mosque,
+                    identifier: "\(idPrefix)-friday-mosque-status"
+                )
+            }
         }
+    }
+
+    private var selectedDayHistory: some View {
+        let record = store.record(for: selectedDay)
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(t("History for selected date", "سجل التاريخ المحدد"))
+                    .font(.headline)
+                Spacer()
+                Text(dateText(selectedDay))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(accent)
+                    .accessibilityIdentifier("tracker-history-selected-date")
+            }
+            ForEach(PrayerTrackerPrayer.allCases) { prayer in
+                historyPrayerRow(prayer, status: record.statuses[prayer] ?? .unrecorded)
+            }
+            if isFriday(selectedDay) {
+                fridaySummary(for: selectedDay, idPrefix: "tracker-history")
+            }
+        }
+        .padding(16)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityIdentifier("tracker-selected-day-history")
+    }
+
+    private func historyPrayerRow(_ prayer: PrayerTrackerPrayer, status: PrayerTrackerStatus) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol(for: prayer))
+                .foregroundStyle(accent)
+                .frame(width: 25)
+            Text(AppLanguage.prayerName(prayer.rawValue))
+                .font(.body.weight(.medium))
+            Spacer(minLength: 4)
+            statusBadge(status, showsChevron: false)
+                .accessibilityIdentifier("tracker-history-status-\(prayer.rawValue)")
+        }
+        .padding(.vertical, 4)
     }
 
     private var fridayEditor: some View {
@@ -431,14 +403,27 @@ public struct PrayerTrackerPage: View {
             Divider().padding(.vertical, 2)
             Label(t("Friday · Jumu'ah", "الجمعة · صلاة الجمعة"), systemImage: "moon.stars.fill")
                 .font(.headline).foregroundStyle(accent)
-            triPicker(title: t("Jumu'ah prayed", "أُديت صلاة الجمعة"), value: Binding(get: { draftJumuah }, set: { draftJumuah = $0 }))
-            triPicker(title: t("At a mosque", "في المسجد"), value: Binding(get: { draftMosque }, set: { draftMosque = $0 }))
+            triPicker(
+                title: t("Did you pray Jumu'ah?", "هل صليت الجمعة؟"),
+                value: Binding(get: { draftJumuah }, set: { value in
+                    draftJumuah = value
+                    if value != .yes { draftMosque = .unrecorded }
+                }),
+                identifier: "tracker-friday-prayed-picker"
+            )
+            if draftJumuah == .yes {
+                triPicker(
+                    title: t("Was it at a mosque?", "هل صليتها في مسجد؟"),
+                    value: Binding(get: { draftMosque }, set: { draftMosque = $0 }),
+                    identifier: "tracker-friday-mosque-picker"
+                )
+            }
             Text(t("Unrecorded Friday answers are not counted as No.", "الإجابات غير المسجلة يوم الجمعة لا تُحسب كـ لا."))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
 
-    private func triPicker(title: String, value: Binding<PrayerTrackerTriState>) -> some View {
+    private func triPicker(title: String, value: Binding<PrayerTrackerTriState>, identifier: String) -> some View {
         HStack {
             Text(title)
             Spacer()
@@ -446,17 +431,20 @@ public struct PrayerTrackerPage: View {
                 ForEach(PrayerTrackerTriState.allCases, id: \.self) { Text(triText($0)).tag($0) }
             }
             .labelsHidden()
+            .pickerStyle(.menu)
             .tint(accent)
+            .accessibilityIdentifier(identifier)
         }
     }
 
-    private func triSummaryRow(title: String, value: PrayerTrackerTriState) -> some View {
+    private func triSummaryRow(title: String, value: PrayerTrackerTriState, identifier: String) -> some View {
         HStack {
             Text(title).font(.subheadline)
             Spacer()
             Text(triText(value))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(triColor(value))
+                .accessibilityIdentifier(identifier)
         }
     }
 
@@ -502,7 +490,7 @@ public struct PrayerTrackerPage: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func monthCalendar(proxy: ScrollViewProxy) -> some View {
+    private func monthCalendar() -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(t("Monthly overview", "نظرة شهرية")).font(.headline)
@@ -524,20 +512,30 @@ public struct PrayerTrackerPage: View {
                     Text(weekdaySymbols[index]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 ForEach(monthDays.indices, id: \.self) { index in
-                    if let day = monthDays[index] { dayCell(day, proxy: proxy) } else { Color.clear.frame(height: 36) }
+                    if let day = monthDays[index] { dayCell(day) } else { Color.clear.frame(height: 36) }
                 }
             }
             HStack(spacing: 7) {
                 Text(t("Recorded prayers", "الصلوات المسجلة")).font(.caption).foregroundStyle(.secondary)
                 ForEach(0...5, id: \.self) { level in Circle().fill(calendarColor(level)).frame(width: 10, height: 10) }
                 Spacer()
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.purple.opacity(0.13))
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.purple.opacity(0.55), lineWidth: 1))
+                        .frame(width: 12, height: 12)
+                    Text(t("Friday", "الجمعة")).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(t("Friday dates are highlighted", "أيام الجمعة مميزة بلون مختلف"))
+                .accessibilityIdentifier("tracker-friday-legend")
             }
         }
         .padding(16)
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func dayCell(_ day: Date, proxy: ScrollViewProxy) -> some View {
+    private func dayCell(_ day: Date) -> some View {
         let count = store.record(for: day).recordedCount
         return Button { selectDay(day) } label: {
             VStack(spacing: 3) {
@@ -545,19 +543,30 @@ public struct PrayerTrackerPage: View {
                 Circle().fill(calendarColor(count)).frame(width: 8, height: 8)
             }
             .frame(maxWidth: .infinity).frame(height: 36)
-            .background(calendar.isDate(day, inSameDayAs: selectedDay) ? accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .background {
+                if calendar.isDate(day, inSameDayAs: selectedDay) {
+                    RoundedRectangle(cornerRadius: 8).fill(accent.opacity(0.22))
+                } else if isFriday(day) {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.purple.opacity(0.13))
+                } else {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.clear)
+                }
+            }
+            .overlay {
+                if isFriday(day) {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.purple.opacity(0.55), lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .disabled(isEditingDay)
         .accessibilityLabel(dateText(day))
-        .accessibilityValue(t("\(count) of 5 prayers recorded", "\(count) من 5 صلوات مسجلة"))
+        .accessibilityValue(isFriday(day)
+            ? t("\(count) of 5 prayers recorded · Friday", "\(count) من 5 صلوات مسجلة · الجمعة")
+            : t("\(count) of 5 prayers recorded", "\(count) من 5 صلوات مسجلة"))
         .accessibilityIdentifier(dayAccessibilityIdentifier(day))
-        .simultaneousGesture(TapGesture().onEnded {
-            withAnimation(.easeInOut(duration: 0.24)) {
-                proxy.scrollTo("tracker-selected-day-details", anchor: .top)
-            }
-        })
     }
 
     private var statsCard: some View {
@@ -621,58 +630,6 @@ public struct PrayerTrackerPage: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
-    private var backupPrivacyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: $faceIDLockEnabled) {
-                Label(t("Face ID lock", "قفل Face ID"), systemImage: "faceid")
-                    .font(.headline)
-            }
-            .tint(accent)
-            .accessibilityIdentifier("tracker-face-id-lock-toggle")
-
-            Text(t("Protects only this Prayer Tracker and its history. Face ID is used when available; your device passcode is the fallback.", "يحمي سجل الصلاة وسجل الأيام فقط. يُستخدم Face ID عند توفره، ورمز دخول الجهاز هو البديل."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Divider()
-
-            Label(t("Backup & restore", "النسخ الاحتياطي والاستعادة"), systemImage: "externaldrive.badge.icloud")
-                .font(.headline)
-            Text(t("Export a JSON copy and choose iCloud Drive in Files to keep it off-device. Restore merges saved days without deleting newer local records; tracking itself always works offline.", "صدّر نسخة JSON واختر iCloud Drive في تطبيق الملفات لحفظها خارج الجهاز. تدمج الاستعادة الأيام من دون حذف السجلات المحلية الأحدث؛ ويستمر التتبع محليًا دون إنترنت."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 10) {
-                Button(action: beginBackupExport) {
-                    Label(t("Export backup", "تصدير نسخة"), systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(accent)
-                .accessibilityIdentifier("tracker-export-backup")
-
-                Button { showingBackupImporter = true } label: {
-                    Label(t("Restore", "استعادة"), systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(accent)
-                .accessibilityIdentifier("tracker-import-backup")
-            }
-        }
-        .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
-    private func beginBackupExport() {
-        do {
-            backupDocument = PrayerTrackerBackupDocument(data: try store.exportBackupData())
-            showingBackupExporter = true
-        } catch {
-            showBackupMessage(t("Could not prepare the tracker backup: \(error.localizedDescription)", "تعذر إعداد نسخة سجل الصلاة: \(error.localizedDescription)"))
-        }
     }
 
     private var reminderCard: some View {
@@ -909,26 +866,5 @@ public struct PrayerTrackerPage: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = PrayerCityStore.load().timeZone
         return calendar
-    }
-}
-
-private struct PrayerTrackerBackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-
-    var data: Data
-
-    init(data: Data = Data()) {
-        self.data = data
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
     }
 }

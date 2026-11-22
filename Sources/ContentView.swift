@@ -126,7 +126,7 @@ struct ContentView: View {
             viewModel.setClockFormat(value)
         }
         .fullScreenCover(isPresented: $isShowingSettings) {
-            SettingsView()
+            SettingsView(trackerStore: trackerStore)
                 .environmentObject(viewModel)
                 .environmentObject(notificationManager)
         }

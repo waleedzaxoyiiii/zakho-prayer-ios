@@ -34,6 +34,14 @@ jobs:
           python3 - <<'PY'
           import plistlib
           from pathlib import Path
+          import wave
+
+          for sound_path in ("Sources/NotificationSounds/Takbir.wav", "Sources/NotificationSounds/AdhanShort.wav"):
+              with wave.open(sound_path, "rb") as sound:
+                  duration = sound.getnframes() / sound.getframerate()
+                  assert sound.getsampwidth() == 2 and sound.getnchannels() == 1, f"{sound_path} must be mono 16-bit PCM"
+                  assert 0 < duration < 30, f"{sound_path} exceeds Apple's 30-second limit"
+          print("Custom notification audio is valid mono PCM and under 30 seconds.")
 
           group = "group.com.waleedzaxoy.zakhoprayer"
           for path in ("ZakhoPrayer.entitlements", "ZakhoPrayerWidgets.entitlements"):
@@ -45,7 +53,7 @@ jobs:
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayer.entitlements" in project
           assert "CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements" in project
           assert "- path: Sources/Shared" in project and "- path: Sources/WeatherService.swift" in project
-          assert project.count('MARKETING_VERSION: "1.1.18"') == 2 and project.count('CURRENT_PROJECT_VERSION: "20"') == 2
+          assert project.count('MARKETING_VERSION: "1.1.19"') == 2 and project.count('CURRENT_PROJECT_VERSION: "21"') == 2
 
           with open("Sources/WidgetExtension/Info.plist", "rb") as source:
               widget_info = plistlib.load(source)
@@ -56,6 +64,10 @@ jobs:
           assert 'Image("BridgePromenade")' not in scene, "The replacement background must not use BridgePromenade"
           for asset in ("BridgeDay", "BridgeDawn", "BridgeNight", "BridgeRain"):
               assert asset in sky_model, f"Original bridge background selector is missing {asset}"
+
+          launch_screen = Path("Sources/LaunchScreen.storyboard").read_text()
+          for fixed_sky_asset in ("BridgeDay", "BridgeDawn", "BridgeNight", "BridgeRain"):
+              assert f'image="{fixed_sky_asset}"' not in launch_screen, "Launch screen must not flash a fixed time-of-day sky before the live scene loads"
 
           import re
           def localized_keys(path):
@@ -222,8 +234,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 20' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 20' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.18' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.18' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 21' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 21' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.19' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.19' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -273,11 +285,14 @@ jobs:
               app = plistlib.loads(package.read(app_plist_path))
               widget = plistlib.loads(package.read(widget_plist_path))
               assert app.get("CFBundleIdentifier") == app_id, "Unexpected app bundle identifier"
+              assert app.get("CFBundleDisplayName") == "ZBang", "Notifications and Home Screen must use the current display name"
+              assert app.get("CFBundleName") == "ZBang", "Bundle name must match the current app identity"
+              assert app.get("CFBundleIconName") == "ZakhoPrayerAppIcon", "Notifications must use the current app icon asset"
               assert app.get("UILaunchStoryboardName") == "LaunchScreen", "Modern iPhone launch storyboard is missing; legacy letterboxing can occur"
               assert any("LaunchScreen.storyboardc/" in name for name in names), "Compiled launch storyboard is not packaged"
               assert widget.get("CFBundleIdentifier") == widget_id, "Unexpected widget bundle identifier"
-              assert app.get("CFBundleVersion") == "20" and app.get("CFBundleShortVersionString") == "1.1.18", "App version metadata is invalid"
-              assert widget.get("CFBundleVersion") == "20" and widget.get("CFBundleShortVersionString") == "1.1.18", "Widget version metadata is invalid"
+              assert app.get("CFBundleVersion") == "21" and app.get("CFBundleShortVersionString") == "1.1.19", "App version metadata is invalid"
+              assert widget.get("CFBundleVersion") == "21" and widget.get("CFBundleShortVersionString") == "1.1.19", "Widget version metadata is invalid"
               assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"
               assert "NSExtension" not in app, "Widget extension metadata must not be in the host app"
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension", "Widget extension metadata is invalid"
@@ -488,7 +503,7 @@ jobs:
           mkdir -p "$DELIVERY_DIR"
           printf 'workflow_result=%s\ncommit=%s\n' "$JOB_RESULT" "$GITHUB_SHA" > "$DELIVERY_DIR/DELIVERY_STATUS.txt"
           if [[ "$JOB_RESULT" == "success" ]]; then
-            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.18-build-20-unsigned.ipa"
+            cp build/ZakhoPrayer-unsigned.ipa "$DELIVERY_DIR/ZakhoPrayer-1.1.19-build-21-unsigned.ipa"
             cp build/sky-previews/contact-sheet.jpg "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Contact-Sheet.jpg"
             cp build/sky-previews/ZakhoPrayer-Sky-Test-Screenshots.zip "$DELIVERY_DIR/ZakhoPrayer-Sky-Test-Screenshots.zip"
           fi

@@ -2,8 +2,10 @@ import Foundation
 import SwiftUI
 import UIKit
 import WidgetKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    let trackerStore: PrayerTrackerStore
     @EnvironmentObject private var viewModel: PrayerViewModel
     @EnvironmentObject private var notificationManager: PrayerNotificationManager
     @Environment(\.dismiss) private var dismiss
@@ -59,6 +61,12 @@ struct SettingsView: View {
                     } label: {
                         settingsRow("Prayer Times", arabic: "مواقيت الصلاة", icon: "clock.fill", detail: "Calculations and adjustments")
                     }
+                    NavigationLink {
+                        TrackerPrivacySettings(store: trackerStore)
+                    } label: {
+                        settingsRow("Tracker & Privacy", arabic: "المتابعة والخصوصية", icon: "checkmark.shield.fill", detail: appLanguage == "ar" ? "قفل السجل والنسخ الاحتياطي" : "History lock and backups")
+                    }
+                    .accessibilityIdentifier("settings-category-tracker-privacy")
                     NavigationLink {
                         notificationSettings
                     } label: {
@@ -355,12 +363,19 @@ struct SettingsView: View {
     private var aboutSettings: some View {
         Form {
             Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
-                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.18"
-                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "20"
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.19"
+                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "21"
                 Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
                     .font(.footnote.weight(.semibold))
-                Text(appLanguage == "ar" ? "أضفنا تفاصيل الصلوات لكل يوم من التقويم، وقفل Face ID اختياريًا لسجل المتابعة فقط، ونسخًا احتياطيًا واستعادة عبر تطبيق الملفات (بما فيه iCloud Drive)، وتحسين قراءة الشاشات في الوضع الفاتح مع إبقاء الوضع الداكن ومظهر شاشات الصلاة كما هما." : "Added day-by-day prayer history, an optional Face ID lock for the tracker only, backup and restore through Files (including iCloud Drive), and clearer Light-mode screens while leaving Dark mode and the Prayer screens’ glass styling unchanged.")
+                Text(appLanguage == "ar" ? "يعرض اختيار التاريخ الآن حالات الصلاة المحفوظة وإحصاءات ذلك اليوم أسفل التقويم دون القفز إلى أعلى الشاشة. نُقل قفل Face ID والنسخ الاحتياطي والاستعادة إلى الإعدادات > المتابعة والخصوصية، وأُضيف لكل صلاة اختيار صوت التنبيه: صوت iPhone الافتراضي، أو التكبير، أو مقطع قصير من الأذان." : "Selected calendar dates now show their saved prayer statuses and day totals below the calendar without jumping back to the top. Face ID lock and backup/restore now live under Settings > Tracker & Privacy. Added per-prayer sound choices: the iPhone default, Takbir, or a short Adhan clip.")
                     .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section(appLanguage == "ar" ? "أصوات التنبيه" : "Notification sounds") {
+                Link(appLanguage == "ar" ? "تسجيل التكبير · CC0" : "Takbir recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Allahuakbar.opus")!)
+                Link(appLanguage == "ar" ? "تسجيل الأذان القصير · CC0" : "Short Adhan recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg")!)
+                Text(appLanguage == "ar" ? "قصاصة الأذان مدتها 12 ثانية لتتوافق مع حد صوت إشعار iPhone." : "The Adhan is a 12-second excerpt to stay within iPhone notification sound limits.")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section(appLanguage == "ar" ? "مصادر البيانات والصور" : "Data and image sources") {
@@ -581,6 +596,166 @@ struct SettingsView: View {
     }
 }
 
+private struct TrackerPrivacySettings: View {
+    @ObservedObject var store: PrayerTrackerStore
+    @Environment(\.appAccent) private var accent
+    @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage("prayerTracker.faceIDLockEnabled.v1") private var faceIDLockEnabled = false
+    @State private var showingBackupExporter = false
+    @State private var showingBackupImporter = false
+    @State private var backupDocument = TrackerSettingsBackupDocument()
+    @State private var pendingRestoreData: Data?
+    @State private var showingRestoreConfirmation = false
+    @State private var showingBackupAlert = false
+    @State private var backupAlertMessage = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $faceIDLockEnabled) {
+                    Label(t("Face ID lock", "قفل Face ID"), systemImage: "faceid")
+                }
+                .accessibilityIdentifier("tracker-face-id-lock-toggle")
+                Text(t("Protects only the Prayer Tracker and its history. Face ID is used when available; your device passcode is the fallback.", "يحمي قفل Face ID صفحة متابعة الصلاة وسجلها فقط. يُستخدم Face ID عند توفره، ورمز دخول الجهاز هو البديل."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(t("Privacy", "الخصوصية"))
+            }
+
+            Section {
+                Text(t("Export a JSON copy to Files, including iCloud Drive if you choose. Restoring merges saved days, keeps newer records, and never deletes local history.", "صدّر نسخة JSON إلى تطبيق الملفات، ويمكنك اختيار iCloud Drive. تدمج الاستعادة الأيام وتحافظ على السجلات الأحدث دون حذف السجل المحلي."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button(action: beginBackupExport) {
+                        Label(t("Export backup", "تصدير نسخة"), systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("tracker-export-backup")
+
+                    Button { showingBackupImporter = true } label: {
+                        Label(t("Restore", "استعادة"), systemImage: "square.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("tracker-import-backup")
+                }
+            } header: {
+                Label(t("Backup & restore", "النسخ الاحتياطي والاستعادة"), systemImage: "externaldrive.badge.icloud")
+            }
+        }
+        .tint(accent)
+        .navigationTitle(t("Tracker & Privacy", "المتابعة والخصوصية"))
+        .navigationBarTitleDisplayMode(.inline)
+        .fileExporter(
+            isPresented: $showingBackupExporter,
+            document: backupDocument,
+            contentType: .json,
+            defaultFilename: "ZakhoPrayer-Tracker-Backup"
+        ) { result in
+            switch result {
+            case .success:
+                showBackupMessage(t("Backup saved. Choose iCloud Drive in Files if you want an off-device copy.", "تم حفظ النسخة. اختر iCloud Drive في تطبيق الملفات إذا أردت حفظها خارج الجهاز."))
+            case .failure(let error):
+                showBackupMessage(t("Could not save the tracker backup: \(error.localizedDescription)", "تعذر حفظ نسخة سجل الصلاة: \(error.localizedDescription)"))
+            }
+        }
+        .fileImporter(
+            isPresented: $showingBackupImporter,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false,
+            onCompletion: handleBackupImport
+        )
+        .alert(t("Tracker backup", "نسخة سجل الصلاة"), isPresented: $showingBackupAlert) {
+            Button(t("OK", "حسنًا"), role: .cancel) { }
+        } message: {
+            Text(backupAlertMessage)
+        }
+        .confirmationDialog(
+            t("Restore tracker backup?", "استعادة نسخة سجل الصلاة؟"),
+            isPresented: $showingRestoreConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(t("Merge backup with this device", "دمج النسخة مع هذا الجهاز")) {
+                restorePendingBackup()
+            }
+            Button(t("Cancel", "إلغاء"), role: .cancel) { pendingRestoreData = nil }
+        } message: {
+            Text(t("Saved days are merged. Newer entries are kept, and nothing in local history is deleted.", "سيتم دمج الأيام المحفوظة مع الاحتفاظ بالأحدث، ولن يُحذف شيء من السجل المحلي."))
+        }
+    }
+
+    private func t(_ english: String, _ arabic: String) -> String {
+        appLanguage == "ar" ? arabic : english
+    }
+
+    private func showBackupMessage(_ message: String) {
+        backupAlertMessage = message
+        showingBackupAlert = true
+    }
+
+    private func beginBackupExport() {
+        do {
+            backupDocument = TrackerSettingsBackupDocument(data: try store.exportBackupData())
+            showingBackupExporter = true
+        } catch {
+            showBackupMessage(t("Could not prepare the tracker backup: \(error.localizedDescription)", "تعذر إعداد نسخة سجل الصلاة: \(error.localizedDescription)"))
+        }
+    }
+
+    private func handleBackupImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let hasScope = url.startAccessingSecurityScopedResource()
+            defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
+            do {
+                pendingRestoreData = try Data(contentsOf: url)
+                showingRestoreConfirmation = true
+            } catch {
+                showBackupMessage(t("Could not read the selected backup: \(error.localizedDescription)", "تعذرت قراءة النسخة المحددة: \(error.localizedDescription)"))
+            }
+        case .failure(let error):
+            showBackupMessage(t("Could not open the selected backup: \(error.localizedDescription)", "تعذر فتح النسخة المحددة: \(error.localizedDescription)"))
+        }
+    }
+
+    private func restorePendingBackup() {
+        guard let data = pendingRestoreData else { return }
+        pendingRestoreData = nil
+        do {
+            let restored = try store.restoreBackup(from: data)
+            showBackupMessage(restored == 0
+                ? t("No newer records were found; your local history is unchanged.", "لم توجد سجلات أحدث؛ لم يتغير سجل جهازك.")
+                : t("Restored \(restored) day record(s). Your local history remains saved on this device.", "تمت استعادة سجلات \(restored) يومًا. وما زال سجل جهازك محفوظًا محليًا."))
+        } catch {
+            showBackupMessage(t("This file could not be restored: \(error.localizedDescription)", "تعذرت استعادة هذا الملف: \(error.localizedDescription)"))
+        }
+    }
+}
+
+private struct TrackerSettingsBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data = Data()) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 private struct PrayerReminderPreferenceRow: View {
     let prayerName: String
 
@@ -588,6 +763,7 @@ private struct PrayerReminderPreferenceRow: View {
     @AppStorage private var modeValue: String
     @AppStorage private var minutes: Int
     @AppStorage private var soundEnabled: Bool
+    @AppStorage private var soundName: String
 
     init(prayerName: String) {
         self.prayerName = prayerName
@@ -595,6 +771,7 @@ private struct PrayerReminderPreferenceRow: View {
         self._modeValue = AppStorage(wrappedValue: PrayerReminderMode.at.rawValue, "\(prefix).mode")
         self._minutes = AppStorage(wrappedValue: 10, "\(prefix).minutes")
         self._soundEnabled = AppStorage(wrappedValue: true, "\(prefix).sound")
+        self._soundName = AppStorage(wrappedValue: PrayerNotificationSound.system.rawValue, "\(prefix).soundName")
     }
 
     var body: some View {
@@ -616,7 +793,16 @@ private struct PrayerReminderPreferenceRow: View {
                 .pickerStyle(.menu)
             }
 
-            Toggle("Use default iPhone notification sound", isOn: $soundEnabled)
+            Picker(AppLanguage.text(english: "Alert sound", arabic: "صوت التنبيه"), selection: $soundName) {
+                ForEach(PrayerNotificationSound.allCases) { sound in
+                    Text(sound.title).tag(sound.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("prayer-reminder-sound-\(prayerName)")
+
+            Toggle(AppLanguage.text(english: "Sound enabled", arabic: "تشغيل الصوت"), isOn: $soundEnabled)
+                .accessibilityIdentifier("prayer-reminder-sound-enabled-\(prayerName)")
         } label: {
             HStack {
                 Text(AppLanguage.prayerName(prayerName))
@@ -632,12 +818,14 @@ private struct PrayerReminderPreferenceRow: View {
         .onChange(of: modeValue) { _ in notificationManager.scheduleAfterSettingsChange() }
         .onChange(of: minutes) { _ in notificationManager.scheduleAfterSettingsChange() }
         .onChange(of: soundEnabled) { _ in notificationManager.scheduleAfterSettingsChange() }
+        .onChange(of: soundName) { _ in notificationManager.scheduleAfterSettingsChange() }
     }
 
     private var summary: String {
         guard let mode = PrayerReminderMode(rawValue: modeValue), mode != .off else { return AppLanguage.localizedDynamic("Off") }
-        let sound = soundEnabled ? "Sound" : "Silent"
-        let arabicSound = soundEnabled ? "صوت" : "صامت"
+        let chosenSound = PrayerNotificationSound(rawValue: soundName)?.title ?? AppLanguage.text(english: "iPhone default", arabic: "الصوت الافتراضي للآيفون")
+        let sound = soundEnabled ? chosenSound : AppLanguage.text(english: "Silent", arabic: "صامت")
+        let arabicSound = soundEnabled ? chosenSound : "صامت"
         switch mode {
         case .off: return AppLanguage.localizedDynamic("Off")
         case .at: return AppLanguage.text(english: "At prayer time · \(sound)", arabic: "في وقت الصلاة · \(arabicSound)")

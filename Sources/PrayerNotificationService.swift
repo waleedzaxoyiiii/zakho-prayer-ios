@@ -40,6 +40,35 @@ enum PrayerReminderMode: String, CaseIterable, Identifiable {
     }
 }
 
+enum PrayerNotificationSound: String, CaseIterable, Identifiable {
+    case system
+    case takbir
+    case shortAdhan
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return AppLanguage.text(english: "iPhone default", arabic: "الصوت الافتراضي للآيفون")
+        case .takbir: return AppLanguage.text(english: "Takbir", arabic: "التكبير")
+        case .shortAdhan: return AppLanguage.text(english: "Short Adhan", arabic: "أذان قصير")
+        }
+    }
+
+    private var fileName: String? {
+        switch self {
+        case .system: return nil
+        case .takbir: return "Takbir.wav"
+        case .shortAdhan: return "AdhanShort.wav"
+        }
+    }
+
+    var notificationSound: UNNotificationSound {
+        guard let fileName else { return .default }
+        return UNNotificationSound(named: UNNotificationSoundName(rawValue: fileName))
+    }
+}
+
 @MainActor
 final class PrayerNotificationManager: ObservableObject {
     static let shared = PrayerNotificationManager()
@@ -177,8 +206,9 @@ final class PrayerNotificationManager: ObservableObject {
         content.title = AppLanguage.text(english: "\(city.name) Prayer", arabic: "صلاة \(city.name)")
         content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver \(city.name) Prayer alerts.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـ iPhone تسليم تنبيهات صلاة \(city.name).")
         content.threadIdentifier = "prayer-reminders"
+        let testSoundName = UserDefaults.standard.string(forKey: "prayer.reminder.Fajr.soundName") ?? PrayerNotificationSound.system.rawValue
         if soundsEnabled && authorizationStatus == .authorized {
-            content.sound = .default
+            content.sound = PrayerNotificationSound(rawValue: testSoundName)?.notificationSound ?? .default
         }
 
         let request = UNNotificationRequest(
@@ -294,7 +324,7 @@ final class PrayerNotificationManager: ObservableObject {
                 content.threadIdentifier = "prayer-reminders"
                 content.userInfo = ["prayer": plan.prayerName]
                 if plan.soundEnabled && soundsEnabled && authorizationStatus == .authorized {
-                    content.sound = .default
+                    content.sound = plan.sound.notificationSound
                 }
                 var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: plan.fireDate)
                 components.timeZone = city.timeZone
@@ -347,6 +377,8 @@ final class PrayerNotificationManager: ObservableObject {
                 let storedMinutes = defaults.object(forKey: "\(baseKey).minutes") as? Int ?? 10
                 let minutes = [5, 10, 15, 30].contains(storedMinutes) ? storedMinutes : 10
                 let soundEnabled = defaults.object(forKey: "\(baseKey).sound") as? Bool ?? true
+                let rawSoundName = defaults.string(forKey: "\(baseKey).soundName") ?? PrayerNotificationSound.system.rawValue
+                let selectedSound = PrayerNotificationSound(rawValue: rawSoundName) ?? .system
                 let parts = prayer.time.split(separator: ":")
                 guard parts.count == 2,
                       let hour = Int(parts[0]), let minute = Int(parts[1]),
@@ -374,6 +406,7 @@ final class PrayerNotificationManager: ObservableObject {
                     mode: mode,
                     minutes: minutes,
                     soundEnabled: soundEnabled,
+                    sound: selectedSound,
                     timeZone: timeZone
                 ))
             }
@@ -443,6 +476,7 @@ private struct ReminderPlan {
     let mode: PrayerReminderMode
     let minutes: Int
     let soundEnabled: Bool
+    let sound: PrayerNotificationSound
     let timeZone: TimeZone
 
     var identifier: String {
