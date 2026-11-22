@@ -44,6 +44,11 @@ enum PrayerNotificationSound: String, CaseIterable, Identifiable {
     case system
     case takbir
     case shortAdhan
+    case softChime
+    case gentleBell
+    case doubleTone
+    case risingChime
+    case dawnChime
 
     var id: String { rawValue }
 
@@ -52,6 +57,11 @@ enum PrayerNotificationSound: String, CaseIterable, Identifiable {
         case .system: return AppLanguage.text(english: "iPhone default", arabic: "الصوت الافتراضي للآيفون")
         case .takbir: return AppLanguage.text(english: "Takbir", arabic: "التكبير")
         case .shortAdhan: return AppLanguage.text(english: "Short Adhan", arabic: "أذان قصير")
+        case .softChime: return AppLanguage.text(english: "Soft chime", arabic: "رنين هادئ")
+        case .gentleBell: return AppLanguage.text(english: "Gentle bell", arabic: "جرس لطيف")
+        case .doubleTone: return AppLanguage.text(english: "Double tone", arabic: "نغمة مزدوجة")
+        case .risingChime: return AppLanguage.text(english: "Rising chime", arabic: "نغمة تصاعدية")
+        case .dawnChime: return AppLanguage.text(english: "Dawn chime", arabic: "رنين الفجر")
         }
     }
 
@@ -60,6 +70,11 @@ enum PrayerNotificationSound: String, CaseIterable, Identifiable {
         case .system: return nil
         case .takbir: return "Takbir.wav"
         case .shortAdhan: return "AdhanShort.wav"
+        case .softChime: return "SoftChime.wav"
+        case .gentleBell: return "GentleBell.wav"
+        case .doubleTone: return "DoubleTone.wav"
+        case .risingChime: return "RisingChime.wav"
+        case .dawnChime: return "DawnChime.wav"
         }
     }
 
@@ -196,19 +211,17 @@ final class PrayerNotificationManager: ObservableObject {
         return hasSchedulingAuthorization
     }
 
-    func scheduleTestNotification(after delaySeconds: Int) async {
+    func scheduleTestNotification(after delaySeconds: Int, sound: PrayerNotificationSound) async {
         guard await requestAuthorizationIfNeeded() else { return }
 
-        let city = PrayerCityStore.load()
         let allowedDelays = [5, 10, 30, 60, 120]
         let delay = allowedDelays.contains(delaySeconds) ? delaySeconds : 10
         let content = UNMutableNotificationContent()
-        content.title = AppLanguage.text(english: "\(city.name) Prayer", arabic: "صلاة \(city.name)")
-        content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver \(city.name) Prayer alerts.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـ iPhone تسليم تنبيهات صلاة \(city.name).")
+        content.title = "ZBang"
+        content.body = AppLanguage.text(english: "This is a scheduled test notification. Your iPhone can deliver prayer alerts from ZBang.", arabic: "هذا إشعار تجريبي مجدول. يمكن لـiPhone تسليم تنبيهات الصلاة من ZBang.")
         content.threadIdentifier = "prayer-reminders"
-        let testSoundName = UserDefaults.standard.string(forKey: "prayer.reminder.Fajr.soundName") ?? PrayerNotificationSound.system.rawValue
         if soundsEnabled && authorizationStatus == .authorized {
-            content.sound = PrayerNotificationSound(rawValue: testSoundName)?.notificationSound ?? .default
+            content.sound = sound.notificationSound
         }
 
         let request = UNNotificationRequest(
@@ -319,7 +332,7 @@ final class PrayerNotificationManager: ObservableObject {
                     return
                 }
                 let content = UNMutableNotificationContent()
-                content.title = AppLanguage.text(english: "\(city.name) Prayer", arabic: "صلاة \(city.name)")
+                content.title = "ZBang"
                 content.body = plan.body
                 content.threadIdentifier = "prayer-reminders"
                 content.userInfo = ["prayer": plan.prayerName]

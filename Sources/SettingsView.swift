@@ -24,6 +24,7 @@ struct SettingsView: View {
     @AppStorage(BackgroundScene.preferenceKey) private var selectedSceneRaw = BackgroundScene.bridge.rawValue
     @AppStorage("prayer.notifications.enabled") private var remindersEnabled = false
     @AppStorage("prayer.testNotificationDelaySeconds") private var testNotificationDelaySeconds = 10
+    @AppStorage("prayer.testNotificationSoundName") private var testNotificationSoundName = PrayerNotificationSound.system.rawValue
     @AppStorage("prayer.offset.Fajr") private var fajrOffset = 0
     @AppStorage("prayer.offset.Dhuhr") private var dhuhrOffset = 0
     @AppStorage("prayer.offset.Asr") private var asrOffset = 0
@@ -495,7 +496,8 @@ struct SettingsView: View {
             }
 
             Button {
-                Task { await notificationManager.scheduleTestNotification(after: testNotificationDelaySeconds) }
+                let sound = PrayerNotificationSound(rawValue: testNotificationSoundName) ?? .system
+                Task { await notificationManager.scheduleTestNotification(after: testNotificationDelaySeconds, sound: sound) }
             } label: {
                 Label("Schedule test notification", systemImage: "bell.badge")
             }
@@ -510,6 +512,14 @@ struct SettingsView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("test-notification-delay")
+
+            Picker("Test notification sound", selection: $testNotificationSoundName) {
+                ForEach(PrayerNotificationSound.allCases) { sound in
+                    Text(sound.title).tag(sound.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("test-notification-sound")
 
             if notificationManager.permissionIsDenied || notificationManager.systemSettingsNeedAttention {
                 Button {
@@ -653,7 +663,7 @@ private struct TrackerPrivacySettings: View {
             isPresented: $showingBackupExporter,
             document: backupDocument,
             contentType: .json,
-            defaultFilename: "ZakhoPrayer-Tracker-Backup"
+            defaultFilename: "ZBang-Tracker-Backup"
         ) { result in
             switch result {
             case .success:

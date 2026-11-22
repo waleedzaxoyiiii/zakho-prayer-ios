@@ -1,6 +1,20 @@
 import SwiftUI
 import LocalAuthentication
 
+struct TrackerAutomaticAuthenticationGate {
+    private(set) var hasAttempted = false
+
+    mutating func beginIfNeeded() -> Bool {
+        guard !hasAttempted else { return false }
+        hasAttempted = true
+        return true
+    }
+
+    mutating func reset() {
+        hasAttempted = false
+    }
+}
+
 public struct PrayerTrackerPage: View {
     @StateObject private var store: PrayerTrackerStore
     @EnvironmentObject private var prayerViewModel: PrayerViewModel
@@ -23,6 +37,7 @@ public struct PrayerTrackerPage: View {
     @State private var isAuthenticated = false
     @State private var isAuthenticating = false
     @State private var authenticationMessage: String?
+    @State private var automaticAuthenticationGate = TrackerAutomaticAuthenticationGate()
 
     public init(store: PrayerTrackerStore = PrayerTrackerStore(calendar: PrayerTrackerPage.selectedCityCalendar(), enableICloudSync: UserDefaults.standard.bool(forKey: PrayerTrackerStore.cloudSyncEnabledKey))) {
         _store = StateObject(wrappedValue: store)
@@ -70,18 +85,25 @@ public struct PrayerTrackerPage: View {
                 }
                 if faceIDLockEnabled {
                     isAuthenticated = false
-                    Task { await authenticateTracker() }
+                    if automaticAuthenticationGate.beginIfNeeded() {
+                        Task { await authenticateTracker() }
+                    }
                 } else {
                     isAuthenticated = true
+                    automaticAuthenticationGate.reset()
                 }
             }
             .onChange(of: faceIDLockEnabled) { enabled in
                 if enabled {
                     isAuthenticated = false
                     authenticationMessage = nil
+                    if automaticAuthenticationGate.beginIfNeeded() {
+                        Task { await authenticateTracker() }
+                    }
                 } else {
                     isAuthenticated = true
                     authenticationMessage = nil
+                    automaticAuthenticationGate.reset()
                 }
             }
             .onChange(of: scenePhase) { phase in

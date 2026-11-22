@@ -1303,7 +1303,7 @@ struct ZakhoPrayerWidget: Widget {
         StaticConfiguration(kind: WidgetTimelineReloader.nextPrayerKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .nextPrayer)
         }
-        .configurationDisplayName("Zakho Prayer — Next")
+        .configurationDisplayName("ZBang — Next")
         .description("Upcoming prayer and countdown for Zakho.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
@@ -1314,7 +1314,7 @@ struct ZakhoPrayerScheduleWidget: Widget {
         StaticConfiguration(kind: WidgetTimelineReloader.scheduleKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .dailySchedule)
         }
-        .configurationDisplayName("Zakho Prayer Schedule")
+        .configurationDisplayName("ZBang Prayer Schedule")
         .description("Today's prayer schedule and upcoming prayer times for Zakho.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
@@ -1325,7 +1325,7 @@ struct ZakhoPrayerCountdownWidget: Widget {
         StaticConfiguration(kind: WidgetTimelineReloader.countdownKind, provider: PrayerWidgetProvider()) { entry in
             PrayerWidgetView(entry: entry, layout: .countdown)
         }
-        .configurationDisplayName("Zakho Prayer Countdown")
+        .configurationDisplayName("ZBang Prayer Countdown")
         .description("A progress ring and the time remaining until the next prayer.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }

@@ -4,4 +4,6 @@
 
 `AdhanShort.wav` is the first 12 seconds of “Beautiful adhan.ogg” by Adam-synagda, released under CC0 1.0: https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg
 
-Both assets are converted to mono, 22.05 kHz, signed 16-bit linear PCM WAV for iOS local notifications. Apple requires notification sound files to use supported PCM/ADPCM/µLaw/aLaw audio, be packaged with the app, and remain under 30 seconds: https://developer.apple.com/documentation/usernotifications/unnotificationsound
+`SoftChime.wav`, `GentleBell.wav`, `DoubleTone.wav`, `RisingChime.wav`, and `DawnChime.wav` are original short synthetic tones generated for this app; they do not contain external recordings.
+
+All WAV assets are mono, 22.05 kHz, signed 16-bit linear PCM and are bundled in the app. Apple supports PCM/ADPCM/µLaw/aLaw local-notification audio and requires each custom sound to remain under 30 seconds: https://developer.apple.com/documentation/usernotifications/unnotificationsound

@@ -162,7 +162,7 @@ public final class PrayerTrackerStore: ObservableObject {
         public var errorDescription: String? {
             switch self {
             case .unsupportedVersion: return "This tracker backup was created by an unsupported format version."
-            case .wrongApplication: return "This file is not a Zakho Prayer tracker backup."
+            case .wrongApplication: return "This file is not a ZBang tracker backup."
             }
         }
     }

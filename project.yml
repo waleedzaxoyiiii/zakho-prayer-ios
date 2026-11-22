@@ -42,6 +42,16 @@ targets:
         type: resource
       - path: Sources/NotificationSounds/AdhanShort.wav
         type: resource
+      - path: Sources/NotificationSounds/SoftChime.wav
+        type: resource
+      - path: Sources/NotificationSounds/GentleBell.wav
+        type: resource
+      - path: Sources/NotificationSounds/DoubleTone.wav
+        type: resource
+      - path: Sources/NotificationSounds/RisingChime.wav
+        type: resource
+      - path: Sources/NotificationSounds/DawnChime.wav
+        type: resource
       - path: Assets.xcassets
       - path: Localizations
     dependencies:
@@ -91,7 +101,7 @@ targets:
         INFOPLIST_KEY_CFBundleVersion: "21"
         INFOPLIST_KEY_CFBundleShortVersionString: "1.1.19"
         PRODUCT_NAME: ZakhoPrayerWidgets
-        INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
+        INFOPLIST_KEY_CFBundleDisplayName: ZBang Widgets
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: ZakhoPrayerWidgets.entitlements
         CODE_SIGN_STYLE: Automatic

@@ -275,7 +275,45 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["iPhone default"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Takbir"].exists)
         XCTAssertTrue(app.buttons["Short Adhan"].exists)
+        XCTAssertTrue(app.buttons["Soft chime"].exists)
+        XCTAssertTrue(app.buttons["Gentle bell"].exists)
+        XCTAssertTrue(app.buttons["Double tone"].exists)
+        XCTAssertTrue(app.buttons["Rising chime"].exists)
+        XCTAssertTrue(app.buttons["Dawn chime"].exists)
         app.buttons["iPhone default"].tap()
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings-done"].tap()
+    }
+
+    func testTestNotificationSoundPickerIsIndependentAndOffersAddedTones() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        for _ in 0..<3 where !app.buttons["open-settings"].isHittable { home.swipeDown() }
+        app.buttons["open-settings"].tap()
+        openSettingsCategory("Notifications")
+
+        let form = app.collectionViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        let testSoundPicker = app.descendants(matching: .any).matching(identifier: "test-notification-sound").firstMatch
+        for _ in 0..<12 where !testSoundPicker.isHittable { form.swipeUp() }
+        XCTAssertTrue(testSoundPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(testSoundPicker.isHittable)
+        testSoundPicker.tap()
+        XCTAssertTrue(app.buttons["Soft chime"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dawn chime"].exists)
+        app.buttons["Soft chime"].tap()
+
+        let fajrRow = app.descendants(matching: .any).matching(identifier: "prayer-reminder-row-Fajr").firstMatch
+        for _ in 0..<12 where !fajrRow.isHittable { form.swipeUp() }
+        XCTAssertTrue(fajrRow.waitForExistence(timeout: 5))
+        fajrRow.tap()
+        let prayerSoundPicker = app.descendants(matching: .any).matching(identifier: "prayer-reminder-sound-Fajr").firstMatch
+        for _ in 0..<12 where !prayerSoundPicker.isHittable { form.swipeUp() }
+        XCTAssertTrue(prayerSoundPicker.waitForExistence(timeout: 5))
+        prayerSoundPicker.tap()
+        XCTAssertTrue(app.buttons["Takbir"].waitForExistence(timeout: 5))
+        app.buttons["Takbir"].tap()
+
         app.navigationBars.buttons["Settings"].tap()
         app.buttons["settings-done"].tap()
     }

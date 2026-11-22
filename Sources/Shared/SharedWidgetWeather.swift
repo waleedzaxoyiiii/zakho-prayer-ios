@@ -25,7 +25,7 @@ enum AppLanguage {
         case "Isha": return "العشاء"
         case "Unavailable": return "غير متاح"
         case "Prayer times unavailable": return "أوقات الصلاة غير متاحة"
-        case "Open Zakho Prayer": return "افتح صلاة زاخو"
+        case "Open ZBang": return "افتح ZBang"
         default: return englishName
         }
     }
