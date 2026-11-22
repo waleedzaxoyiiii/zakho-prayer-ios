@@ -81,6 +81,8 @@ final class ZakhoPrayerUITests: XCTestCase {
             waitForExpectations(timeout: 45)
 
             notifications.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            expectation(for: NSPredicate(format: "value == %@", "0"), evaluatedWith: notifications)
+            waitForExpectations(timeout: 5)
             expectation(
                 for: NSPredicate(format: "label == %@", "0 upcoming reminders queued"),
                 evaluatedWith: scheduledCount

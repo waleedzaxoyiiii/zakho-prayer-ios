@@ -313,14 +313,15 @@ struct SettingsView: View {
                 .accessibilityIdentifier("open-ios-notification-settings")
             }
 
-            if remindersEnabled {
-                HStack(spacing: 8) {
-                    Image(systemName: "calendar.badge.clock")
-                        .foregroundStyle(accent)
-                    Text("\(notificationManager.scheduledCount) upcoming reminders queued")
-                        .font(.footnote.weight(.medium))
-                        .accessibilityIdentifier("scheduled-reminder-count")
-                }
+            HStack(spacing: 8) {
+                Image(systemName: remindersEnabled ? "calendar.badge.clock" : "bell.slash")
+                    .foregroundStyle(accent)
+                Text(AppLanguage.text(
+                    english: "\(notificationManager.scheduledCount) upcoming reminders queued",
+                    arabic: "عدد التذكيرات القادمة المجدولة: \(notificationManager.scheduledCount)"
+                ))
+                    .font(.footnote.weight(.medium))
+                    .accessibilityIdentifier("scheduled-reminder-count")
             }
 
             Menu {
