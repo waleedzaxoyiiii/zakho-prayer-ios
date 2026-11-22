@@ -353,7 +353,7 @@ private struct PrayerWidgetView: View {
                 VStack(spacing: 1) {
                     Image(systemName: "moon.stars.fill")
                         .font(.system(size: 9, weight: .medium))
-                    Text(entry.nextTime)
+                    amPMContrastedText(entry.nextTime)
                         .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
@@ -412,7 +412,7 @@ private struct PrayerWidgetView: View {
                     HStack(spacing: 4) {
                         Text(AppLanguage.prayerName(prayer.name))
                         Spacer(minLength: 2)
-                        Text(prayer.time).monospacedDigit()
+                        amPMContrastedText(prayer.time).monospacedDigit()
                     }
                     .font(.system(size: 11, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
                 }
@@ -448,7 +448,7 @@ private struct PrayerWidgetView: View {
                     HStack(spacing: 4) {
                         Text(AppLanguage.prayerName(prayer.name))
                         Spacer(minLength: 2)
-                        Text(prayer.time).monospacedDigit()
+                        amPMContrastedText(prayer.time).monospacedDigit()
                     }
                     .font(.system(size: 9, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.82))
@@ -474,7 +474,7 @@ private struct PrayerWidgetView: View {
                         .font(.system(size: 20, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
-                    Text(entry.nextTime)
+                    amPMContrastedText(entry.nextTime)
                         .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                     Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -548,7 +548,7 @@ private struct PrayerWidgetView: View {
                         Text(AppLanguage.prayerName(prayer.name))
                             .lineLimit(1)
                         Spacer(minLength: 2)
-                        Text(prayer.time).monospacedDigit()
+                        amPMContrastedText(prayer.time).monospacedDigit()
                     }
                     .font(.system(size: fontSize, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
                     .foregroundStyle(prayer.name == entry.nextName ? Color.white : Color.white.opacity(0.78))
@@ -581,7 +581,7 @@ private struct PrayerWidgetView: View {
                     Text(AppLanguage.prayerName(prayer.name))
                         .lineLimit(1)
                     Spacer(minLength: 2)
-                    Text(prayer.time).monospacedDigit()
+                    amPMContrastedText(prayer.time).monospacedDigit()
                 }
                 .font(.system(size: 11, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
             }
@@ -629,7 +629,7 @@ private struct PrayerWidgetView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     HStack(spacing: 5) {
-                        Text(entry.nextTime).monospacedDigit()
+                        amPMContrastedText(entry.nextTime).monospacedDigit()
                         Text("·")
                         Text(AppLanguage.countdown(entry.countdown))
                     }
@@ -639,7 +639,7 @@ private struct PrayerWidgetView: View {
                         ForEach(Array(entry.upcoming.dropFirst().prefix(2))) { prayer in
                             HStack(spacing: 3) {
                                 Text(AppLanguage.prayerName(prayer.name))
-                                Text(prayer.time).monospacedDigit()
+                                amPMContrastedText(prayer.time).monospacedDigit()
                             }
                             .font(.system(size: 8, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.78))
@@ -708,7 +708,7 @@ private struct PrayerWidgetView: View {
                     .fontWeight(.semibold)
                     .lineLimit(1)
                 Spacer(minLength: 2)
-                Text(entry.nextTime).monospacedDigit()
+                amPMContrastedText(entry.nextTime).monospacedDigit()
             }
             .font(.system(size: 13, weight: .medium, design: .rounded))
             Text(AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
@@ -719,7 +719,7 @@ private struct PrayerWidgetView: View {
                     Text(AppLanguage.text(english: "Then", arabic: "ثم"))
                     Text(AppLanguage.prayerName(entry.followingName))
                     Spacer(minLength: 2)
-                    Text(entry.followingTime).monospacedDigit()
+                    amPMContrastedText(entry.followingTime).monospacedDigit()
                 }
                 .font(.system(size: 10, weight: .medium, design: .rounded))
             }
@@ -797,7 +797,7 @@ private struct PrayerWidgetView: View {
                         .font(.system(size: 25, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                    Text(entry.nextTime)
+                    amPMContrastedText(entry.nextTime)
                         .font(.system(size: 13, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.84))
                     Text(entry.countdown.isEmpty ? AppLanguage.localizedDynamic("Open app to load") : AppLanguage.text(english: "in \(entry.countdown)", arabic: "بعد \(AppLanguage.countdown(entry.countdown))"))
@@ -828,7 +828,7 @@ private struct PrayerWidgetView: View {
                                 Text(AppLanguage.prayerName(prayer.name))
                                     .lineLimit(1)
                                 Spacer(minLength: 1)
-                                Text(prayer.time)
+                                amPMContrastedText(prayer.time)
                                     .monospacedDigit()
                             }
                             .font(.system(size: 10, weight: prayer.name == entry.nextName ? .semibold : .medium, design: .rounded))
@@ -892,7 +892,7 @@ private struct PrayerWidgetView: View {
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
                                     .tracking(0.8)
                                     .foregroundStyle(.white.opacity(0.69))
-                                Text(prayer.time)
+                                amPMContrastedText(prayer.time)
                                     .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                                     .foregroundStyle(.white)
                             }

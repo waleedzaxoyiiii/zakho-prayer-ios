@@ -29,6 +29,8 @@ struct ContentView: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
     @EnvironmentObject private var notificationManager: PrayerNotificationManager
     @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var trackerStore: PrayerTrackerStore
+    @StateObject private var trackerCoordinator: TrackerCoordinator
     @State private var isShowingSettings = false
     @State private var isShowingWeatherDetails = false
     @State private var isImmersive: Bool = {
@@ -40,23 +42,39 @@ struct ContentView: View {
     }()
     @State private var selectedTab: MainTab = .prayer
     @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage(AppDisplayMode.preferenceKey) private var appDisplayModeName = AppDisplayMode.defaultValue.rawValue
     @AppStorage("app.accentColor") private var appAccentColorName = AppAccentColor.gold.rawValue
     @AppStorage("app.fontStyle") private var appFontStyleName = AppFontStyle.rounded.rawValue
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
+    @AppStorage(BackgroundScene.preferenceKey) private var selectedSceneRaw = BackgroundScene.bridge.rawValue
 
     private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
     private var cityTimeZone: TimeZone { viewModel.city.timeZone }
 
     private let minuteTicker = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
+    init() {
+        let store = PrayerTrackerStore(calendar: PrayerTrackerPage.selectedCityCalendar(), enableICloudSync: UserDefaults.standard.bool(forKey: PrayerTrackerStore.cloudSyncEnabledKey))
+        _trackerStore = StateObject(wrappedValue: store)
+        _trackerCoordinator = StateObject(wrappedValue: TrackerCoordinator(store: store))
+    }
+
     var body: some View {
         ZStack {
-            Color(red: 0.035, green: 0.06, blue: 0.10)
+            Color(uiColor: .systemBackground)
                 .ignoresSafeArea()
 
             if isImmersive || selectedTab != .prayer {
                 BridgeScene(isVisible: isImmersive || (!isShowingSettings && !isShowingWeatherDetails))
                     .ignoresSafeArea()
+            }
+
+            // Keep the deliberately light scene labels readable when the user
+            // selects Light mode without forcing the whole app dark.
+            if appDisplayModeName == AppDisplayMode.normal.rawValue {
+                Color.black.opacity(0.16)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
             }
 
             if isImmersive {
@@ -68,6 +86,7 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .preferredColorScheme(AppDisplayMode(rawValue: appDisplayModeName)?.colorScheme ?? AppDisplayMode.defaultValue.colorScheme)
         .environment(\.locale, Locale(identifier: appLanguage))
         .environment(\.layoutDirection, appLanguage == "ar" ? .rightToLeft : .leftToRight)
         .tint(accent)
@@ -78,9 +97,11 @@ struct ContentView: View {
         .task {
             AppAccentColor.syncWidgets(named: appAccentColorName)
             WidgetCenter.shared.reloadAllTimelines()
+            trackerCoordinator.configure(viewModel: viewModel, notificationManager: notificationManager)
             let selectedCurrentLocation = await requestFirstLaunchAccess()
             if !selectedCurrentLocation { await viewModel.refresh() }
             await notificationManager.refreshScheduleIfEnabled()
+            trackerCoordinator.refreshNow()
         }
         .onReceive(minuteTicker) { _ in
             viewModel.tick()
@@ -89,7 +110,13 @@ struct ContentView: View {
             guard phase == .active else { return }
             Task {
                 await notificationManager.refreshScheduleIfEnabled()
+                trackerCoordinator.appDidBecomeActive()
             }
+        }
+        .onChange(of: trackerCoordinator.shouldOpenTracker) { shouldOpen in
+            guard shouldOpen else { return }
+            selectedTab = .tracker
+            trackerCoordinator.consumeTrackerNavigationRequest()
         }
         .onChange(of: appAccentColorName) { value in
             AppAccentColor.syncWidgets(named: value)
@@ -102,7 +129,6 @@ struct ContentView: View {
             SettingsView()
                 .environmentObject(viewModel)
                 .environmentObject(notificationManager)
-                .environment(\.colorScheme, .dark)
         }
         .sheet(isPresented: $isShowingWeatherDetails) {
             WeatherSourceDetails(weather: viewModel.weather, city: viewModel.city)
@@ -141,31 +167,38 @@ struct ContentView: View {
         if #available(iOS 26.0, *) {
             TabView(selection: $selectedTab) {
                 Tab(value: MainTab.prayer) {
-                    prayerHome.environment(\.colorScheme, .dark)
+                    prayerHome
                 } label: {
                     Label(MainTab.prayer.title, systemImage: MainTab.prayer.symbol)
                         .accessibilityIdentifier("tab-prayer")
                 }
 
                 Tab(value: MainTab.duas) {
-                    FeaturePage(tab: .duas).environment(\.colorScheme, .dark)
+                    FeaturePage(tab: .duas)
                 } label: {
                     Label(MainTab.duas.title, systemImage: MainTab.duas.symbol)
                         .accessibilityIdentifier("tab-duas")
                 }
 
                 Tab(value: MainTab.qibla) {
-                    FeaturePage(tab: .qibla).environment(\.colorScheme, .dark)
+                    FeaturePage(tab: .qibla)
                 } label: {
                     Label(MainTab.qibla.title, systemImage: MainTab.qibla.symbol)
                         .accessibilityIdentifier("tab-qibla")
                 }
 
                 Tab(value: MainTab.tasbeeh) {
-                    FeaturePage(tab: .tasbeeh).environment(\.colorScheme, .dark)
+                    FeaturePage(tab: .tasbeeh)
                 } label: {
                     Label(MainTab.tasbeeh.title, systemImage: MainTab.tasbeeh.symbol)
                         .accessibilityIdentifier("tab-tasbeeh")
+                }
+
+                Tab(value: MainTab.tracker) {
+                    PrayerTrackerPage(store: trackerStore)
+                } label: {
+                    Label(MainTab.tracker.title, systemImage: MainTab.tracker.symbol)
+                        .accessibilityIdentifier("tab-tracker")
                 }
             }
             .tint(accent)
@@ -176,10 +209,9 @@ struct ContentView: View {
                     if selectedTab == .prayer {
                         prayerHome
                     } else {
-                        FeaturePage(tab: selectedTab)
+                        FeaturePage(tab: selectedTab, trackerStore: trackerStore)
                     }
                 }
-                .environment(\.colorScheme, .dark)
 
                 MainTabBar(selection: $selectedTab)
             }
@@ -212,6 +244,13 @@ struct ContentView: View {
         .background {
             BridgeScene(isVisible: selectedTab == .prayer && !isImmersive && !isShowingSettings && !isShowingWeatherDetails)
                 .ignoresSafeArea()
+                .overlay {
+                    if appDisplayModeName == AppDisplayMode.normal.rawValue {
+                        Color.black.opacity(0.20)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         .accessibilityIdentifier("prayer-home-screen")
     }
@@ -243,7 +282,7 @@ struct ContentView: View {
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("contextual-greeting")
-                Text(viewModel.city.isZakho ? "DALAL BRIDGE  ·  ZAKHO KURDISTAN" : viewModel.city.displayName.uppercased())
+                Text(viewModel.city.isZakho && selectedSceneRaw == BackgroundScene.bridge.rawValue ? "DALAL BRIDGE  ·  ZAKHO KURDISTAN" : viewModel.city.displayName.uppercased())
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .tracking(1.1)
                     .foregroundStyle(.white.opacity(0.72))
@@ -258,7 +297,7 @@ struct ContentView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .readableMaterial(in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
             .accessibilityLabel("Open immersive scene")
@@ -271,7 +310,7 @@ struct ContentView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .readableMaterial(in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
             }
             .accessibilityLabel("Open prayer and scene settings")
@@ -308,7 +347,7 @@ struct ContentView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 13)
                         .padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .readableMaterial(in: Capsule())
                         .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1))
                 }
                 .accessibilityLabel("Exit immersive scene")
@@ -382,7 +421,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 18)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .readableMaterial(in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.white.opacity(0.17), lineWidth: 1))
     }
 
@@ -470,7 +509,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .readableMaterial(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
     }
 
@@ -536,7 +575,7 @@ struct ContentView: View {
             }
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .readableMaterial(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
     }
 }

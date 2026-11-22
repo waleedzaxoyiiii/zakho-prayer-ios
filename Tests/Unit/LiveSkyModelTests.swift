@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import ZakhoPrayer
 
 final class LiveSkyModelTests: XCTestCase {
@@ -25,6 +26,36 @@ final class LiveSkyModelTests: XCTestCase {
         XCTAssertEqual(SkyBackgroundAsset.name(condition: .thunderstorm, solarElevationDegrees: -12), "BridgeRain")
         XCTAssertEqual(SkyBackgroundAsset.name(condition: .snow, solarElevationDegrees: -12), "BridgeNight")
         XCTAssertEqual(Set(SkyBackgroundAsset.allCases.map(\.rawValue)), Set(["BridgeDay", "BridgeDawn", "BridgeNight", "BridgeRain"]))
+    }
+
+    func testNaturalSceneAssetsFollowDayAndNight() {
+        XCTAssertEqual(BackgroundScene.mountainLake.assetName(solarElevationDegrees: 20), "SceneMountain")
+        XCTAssertEqual(BackgroundScene.mountainLake.assetName(solarElevationDegrees: -7), "SceneMountainNight")
+        XCTAssertEqual(BackgroundScene.forest.assetName(solarElevationDegrees: 0), "SceneForest")
+        XCTAssertEqual(BackgroundScene.coast.assetName(solarElevationDegrees: -6), "SceneCoast")
+        XCTAssertNil(BackgroundScene.bridge.assetName(solarElevationDegrees: 20))
+    }
+
+    func testScenicDayAndNightImagesAreIncludedInTheAppBundle() {
+        for scene in [BackgroundScene.mountainLake, .forest, .coast] {
+            for elevation in [20.0, -12.0] {
+                guard let name = scene.assetName(solarElevationDegrees: elevation) else {
+                    XCTFail("Missing asset name for \(scene), elevation \(elevation)")
+                    continue
+                }
+                let jpeg = Bundle.main.path(forResource: name, ofType: "jpg").flatMap { UIImage(contentsOfFile: $0) }
+                XCTAssertNotNil(jpeg ?? UIImage(named: name), "Missing scenic image \(name)")
+            }
+        }
+    }
+
+    func testTrafficCadenceUsesShortGaps() {
+        XCTAssertLessThanOrEqual(SkyTrafficCadence.birdsGap.upperBound, 90)
+        XCTAssertLessThanOrEqual(SkyTrafficCadence.birdsLongQuiet.upperBound, 150)
+        XCTAssertLessThanOrEqual(SkyTrafficCadence.aircraftGap.upperBound, 105)
+        XCTAssertLessThanOrEqual(SkyTrafficCadence.aircraftLongQuiet.upperBound, 180)
+        XCTAssertGreaterThanOrEqual(SkyTrafficCadence.birdsGap.lowerBound, 20)
+        XCTAssertGreaterThanOrEqual(SkyTrafficCadence.aircraftGap.lowerBound, 20)
     }
 
     func testOfflineMoonPhaseFallbackTracksTheLunarCycle() {

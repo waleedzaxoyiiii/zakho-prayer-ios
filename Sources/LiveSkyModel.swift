@@ -74,7 +74,10 @@ enum SkyBackgroundAsset: String, CaseIterable {
     case night = "BridgeNight"
     case rain = "BridgeRain"
 
-    static func name(condition: WeatherCondition?, solarElevationDegrees: Double) -> String {
+    static func name(condition: WeatherCondition?, solarElevationDegrees: Double, scene: BackgroundScene = .bridge) -> String {
+        if let baseAsset = scene.assetName(solarElevationDegrees: solarElevationDegrees) {
+            return baseAsset
+        }
         if condition == .rain || condition == .thunderstorm {
             return Self.rain.rawValue
         }
@@ -246,6 +249,15 @@ struct SkyTrafficEvent: Equatable {
     func random(_ salt: UInt64) -> Double {
         SkyMath.deterministicValue(seed, slot * 19 + salt)
     }
+}
+
+/// Short, deterministic intervals keep the sky alive without making traffic continuous.
+/// These are intentionally measured in seconds (not hours) and are shared by the views/tests.
+enum SkyTrafficCadence {
+    static let birdsGap: ClosedRange<Double> = 30...90
+    static let birdsLongQuiet: ClosedRange<Double> = 45...150
+    static let aircraftGap: ClosedRange<Double> = 35...105
+    static let aircraftLongQuiet: ClosedRange<Double> = 60...180
 }
 
 /// A deterministic schedule with fractional-second precision for smooth, testable sky traffic.

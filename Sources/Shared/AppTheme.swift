@@ -51,3 +51,62 @@ extension EnvironmentValues {
         set { self[AppAccentKey.self] = newValue }
     }
 }
+
+
+
+enum AppDisplayMode: String, CaseIterable, Identifiable {
+    case dark
+    case normal
+
+    static let preferenceKey = "app.displayMode"
+    static let defaultValue: AppDisplayMode = .dark
+
+    var id: String { rawValue }
+    var colorScheme: ColorScheme { self == .dark ? .dark : .light }
+
+    func title(language: String) -> String {
+        if language == "ar" {
+            return self == .dark ? "داكن" : "فاتح"
+        }
+        return self == .dark ? "Dark" : "Light"
+    }
+}
+
+/// Keeps the existing localized time string while making its meridiem suffix
+/// readable when the surrounding time label uses a dimmed foreground style.
+func amPMContrastedText(_ value: String) -> Text {
+    guard let suffix = value.range(of: #"\s(?:AM|PM|ص|م)$"#, options: .regularExpression) else {
+        return Text(value)
+    }
+    return Text(value[..<suffix.lowerBound]) + Text(value[suffix]).foregroundStyle(.white)
+}
+
+
+/// Keeps white foreground content readable when Light mode makes SwiftUI materials light.
+/// The overlay is clipped to the control/card shape, so photographic backgrounds remain visible.
+private struct ReadableMaterialModifier<S: Shape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let shape: S
+    let lightOverlayOpacity: Double
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay {
+                        shape.fill(colorScheme == .light ? Color.black.opacity(lightOverlayOpacity) : .clear)
+                    }
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+extension View {
+    func readableMaterial<S: Shape>(in shape: S, lightOverlayOpacity: Double = 0.65) -> some View {
+        modifier(ReadableMaterialModifier(shape: shape, lightOverlayOpacity: lightOverlayOpacity))
+    }
+
+    func readableMaterial(lightOverlayOpacity: Double = 0.65) -> some View {
+        readableMaterial(in: Rectangle(), lightOverlayOpacity: lightOverlayOpacity)
+    }
+}

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
 
     @AppStorage("app.language") private var appLanguage = "en"
+    @AppStorage(AppDisplayMode.preferenceKey) private var appDisplayModeName = AppDisplayMode.defaultValue.rawValue
     @AppStorage("app.accentColor") private var appAccentColorName = AppAccentColor.gold.rawValue
     @AppStorage("app.fontStyle") private var appFontStyleName = AppFontStyle.rounded.rawValue
     @AppStorage("widget.lock-screen.circular-layout", store: UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)) private var widgetCircularPrayerLayout = "progress"
@@ -18,6 +19,7 @@ struct SettingsView: View {
     @AppStorage("prayer.school") private var asrSchool = 0
     @AppStorage("prayer.24Hour") private var uses24HourClock = true
     @AppStorage("scene.animation") private var sceneAnimationEnabled = true
+    @AppStorage(BackgroundScene.preferenceKey) private var selectedSceneRaw = BackgroundScene.bridge.rawValue
     @AppStorage("prayer.notifications.enabled") private var remindersEnabled = false
     @AppStorage("prayer.testNotificationDelaySeconds") private var testNotificationDelaySeconds = 10
     @AppStorage("prayer.offset.Fajr") private var fajrOffset = 0
@@ -28,6 +30,7 @@ struct SettingsView: View {
 
     @State private var isApplying = false
     @State private var showingCityPicker = false
+    @State private var stagedScene = BackgroundScene(rawValue: UserDefaults.standard.string(forKey: BackgroundScene.preferenceKey) ?? "") ?? .bridge
 
     private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
 
@@ -35,155 +38,42 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Button {
-                        showingCityPicker = true
+                    NavigationLink {
+                        locationSettings
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "globe.americas.fill")
-                                .foregroundStyle(accent)
-                                .frame(width: 25)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(viewModel.city.displayName)
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text("\(viewModel.city.timeZoneIdentifier) · \(viewModel.city.coordinatesText)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
+                        settingsRow("Location", arabic: "الموقع", icon: "globe.americas.fill", detail: viewModel.city.displayName)
                     }
-                    .accessibilityIdentifier("choose-city")
-                    if let photo = viewModel.cityBackdropPhoto {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(appLanguage == "ar" ? "صورة الخلفية: " + photo.creditLine : "Background photo: " + photo.creditLine)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let pageURL = photo.pageURL {
-                                Link(appLanguage == "ar" ? "المصدر والترخيص" : "Photo source and license", destination: pageURL)
-                                    .font(.caption)
-                            }
-                            if let licenseURL = photo.licenseURL {
-                                Link(photo.license ?? "License", destination: licenseURL)
-                                    .font(.caption)
-                            }
-                        }
+                    NavigationLink {
+                        appearanceSettings
+                    } label: {
+                        settingsRow("Appearance & Background", arabic: "المظهر والخلفية", icon: "paintbrush.fill", detail: persistedScene.title(language: appLanguage))
                     }
-                } header: {
-                    Text(appLanguage == "ar" ? "الموقع" : "Location")
-                } footer: {
-                    Text(appLanguage == "ar" ? "تتغير مواقيت الصلاة والطقس والوقت المحلي والخلفية عند اختيار مدينة أخرى." : "Prayer times, weather, local time, and the background follow the selected city.")
-                }
-
-                Section("Language") {
-                    Picker("App language", selection: $appLanguage) {
-                        Text("English").tag("en").accessibilityIdentifier("language-option-en")
-                        Text("العربية").tag("ar").accessibilityIdentifier("language-option-ar")
+                    NavigationLink {
+                        languageSettings
+                    } label: {
+                        settingsRow("Language", arabic: "اللغة", icon: "globe", detail: appLanguage == "ar" ? "العربية" : "English")
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("app-language-picker")
-                }
-
-                prayerNotificationsSection
-
-                Section("Prayer calculations") {
-                    Picker("Calculation method", selection: $calculationMethod) {
-                        Text("Muslim World League").tag(3)
-                        Text("Egyptian General Authority").tag(5)
-                        Text("Umm Al-Qura, Makkah").tag(4)
-                        Text("University of Islamic Sciences, Karachi").tag(1)
-                        Text("ISNA").tag(2)
+                    .accessibilityIdentifier("settings-category-language")
+                    NavigationLink {
+                        prayerTimesSettings
+                    } label: {
+                        settingsRow("Prayer Times", arabic: "مواقيت الصلاة", icon: "clock.fill", detail: "Calculations and adjustments")
                     }
-
-                    Picker("Asr calculation", selection: $asrSchool) {
-                        Text("Shafi'i").tag(0)
-                        Text("Hanafi").tag(1)
+                    NavigationLink {
+                        notificationSettings
+                    } label: {
+                        settingsRow("Notifications", arabic: "الإشعارات", icon: "bell.badge.fill", detail: remindersEnabled ? "Enabled" : "Off")
                     }
-
-                    Toggle("Use 24-hour clock", isOn: $uses24HourClock)
-                        .accessibilityIdentifier("clock-format-toggle")
-                        .onChange(of: uses24HourClock) { value in
-                            viewModel.setClockFormat(value)
-                        }
-                }
-
-                Section {
-                    Toggle("Animate bridge and weather layers", isOn: $sceneAnimationEnabled)
-                    Picker(appLanguage == "ar" ? "لون التمييز" : "Accent color", selection: $appAccentColorName) {
-                        ForEach(AppAccentColor.allCases) { option in
-                            Label {
-                                Text(option.title(language: appLanguage))
-                            } icon: {
-                                Circle().fill(option.color).frame(width: 12, height: 12)
-                            }
-                            .tag(option.rawValue)
-                            .accessibilityIdentifier("accent-option-\(option.rawValue)")
-                        }
+                    NavigationLink {
+                        widgetSettings
+                    } label: {
+                        settingsRow("Widgets", arabic: "الأدوات", icon: "square.grid.2x2.fill", detail: "Home and Lock Screen")
                     }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("accent-color-picker")
-
-                    Picker(appLanguage == "ar" ? "نمط الخط" : "Text style", selection: $appFontStyleName) {
-                        ForEach(AppFontStyle.allCases) { option in
-                            Text(option.title(language: appLanguage)).tag(option.rawValue)
-                        }
+                    NavigationLink {
+                        aboutSettings
+                    } label: {
+                        settingsRow("About & Sources", arabic: "حول التطبيق والمصادر", icon: "info.circle.fill", detail: "Version and credits")
                     }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("font-style-picker")
-                } header: {
-                    Text("Appearance")
-                }
-
-                Section {
-                    DisclosureGroup("Adjust prayer times") {
-                        offsetStepper("Fajr", value: $fajrOffset)
-                        offsetStepper("Dhuhr", value: $dhuhrOffset)
-                        offsetStepper("Asr", value: $asrOffset)
-                        offsetStepper("Maghrib", value: $maghribOffset)
-                        offsetStepper("Isha", value: $ishaOffset)
-
-                        Button("Reset all adjustments") {
-                            fajrOffset = 0
-                            dhuhrOffset = 0
-                            asrOffset = 0
-                            maghribOffset = 0
-                            ishaOffset = 0
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .tint(accent)
-                        .padding(.top, 4)
-                    }
-                } header: {
-                    Text("Fine tuning")
-                }
-
-                Section("Widgets") {
-                    Picker("Next Prayer — circular", selection: $widgetCircularPrayerLayout) {
-                        Text("Progress ring").tag("progress")
-                        Text("Prayer time").tag("time")
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("widget-circular-layout-picker")
-
-                    Picker("Next Prayer — rectangular", selection: $widgetRectangularPrayerLayout) {
-                        Text("Next prayer").tag("next")
-                        Text("Prayer schedule").tag("schedule")
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("widget-rectangular-layout-picker")
-                }
-
-                Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
-                    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.14"
-                    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "16"
-                    Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
-                        .font(.footnote.weight(.semibold))
-                    Text(appLanguage == "ar" ? "إضافة البحث عن المدن عالميًا وربط الصلاة والطقس والوقت المحلي والخلفية بالمدينة المختارة." : "Search cities worldwide and adapt prayer times, weather, local time, and the background to your selected city.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -210,16 +100,17 @@ struct SettingsView: View {
                     }
                     .disabled(isApplying)
                     .listRowBackground(accent.opacity(0.25))
+                } footer: {
+                    Text(appLanguage == "ar" ? "غيّر الإعدادات من الفئات أعلاه، ثم طبّقها لتحديث المواقيت والإشعارات والأدوات." : "Choose a category above, then apply your settings to refresh prayer times, notifications, and widgets.")
                 }
             }
             .sheet(isPresented: $showingCityPicker) {
                 CityPickerView()
                     .environmentObject(viewModel)
                     .environmentObject(notificationManager)
-                    .environment(\.colorScheme, .dark)
             }
             .scrollContentBackground(.hidden)
-            .background(Color(red: 0.035, green: 0.06, blue: 0.10))
+            .background(Color(uiColor: .systemBackground))
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -234,7 +125,7 @@ struct SettingsView: View {
         .environment(\.appAccent, accent)
         .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         .task {
             AppAccentColor.syncWidgets(named: appAccentColorName)
             UserDefaults(suiteName: SharedWidgetWeatherStore.appGroupIdentifier)?.set(appLanguage, forKey: AppLanguage.preferenceKey)
@@ -254,6 +145,307 @@ struct SettingsView: View {
         }
         .onChange(of: widgetRectangularPrayerLayout) { _ in
             WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private func settingsRow(_ title: String, arabic: String, icon: String, detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(accent)
+                .frame(width: 25)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(appLanguage == "ar" ? arabic : title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var locationSettings: some View {
+        Form {
+            Section {
+                Button {
+                    showingCityPicker = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "globe.americas.fill")
+                            .foregroundStyle(accent)
+                            .frame(width: 25)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(viewModel.city.displayName)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("\(viewModel.city.timeZoneIdentifier) · \(viewModel.city.coordinatesText)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .accessibilityIdentifier("choose-city")
+            } header: {
+                Text(appLanguage == "ar" ? "المدينة الحالية" : "Current city")
+            } footer: {
+                Text(appLanguage == "ar" ? "تتغير مواقيت الصلاة والطقس والوقت المحلي والخلفية عند اختيار مدينة أخرى." : "Prayer times, weather, local time, and the background follow the selected city.")
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "الموقع" : "Location")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingCityPicker) {
+            CityPickerView()
+                .environmentObject(viewModel)
+                .environmentObject(notificationManager)
+        }
+    }
+
+    private var languageSettings: some View {
+        Form {
+            Section {
+                Picker(appLanguage == "ar" ? "لغة التطبيق" : "App language", selection: $appLanguage) {
+                    Text("English").tag("en").accessibilityIdentifier("language-option-en")
+                    Text("العربية").tag("ar").accessibilityIdentifier("language-option-ar")
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("app-language-picker")
+            } footer: {
+                Text(appLanguage == "ar" ? "تُطبّق اللغة على جميع شاشات التطبيق والأدوات." : "The language applies across all app screens and widgets.")
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "اللغة" : "Language")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var appearanceSettings: some View {
+        Form {
+            sceneSelectionSection
+            Section {
+                Picker(appLanguage == "ar" ? "نمط العرض" : "Display mode", selection: $appDisplayModeName) {
+                    ForEach(AppDisplayMode.allCases) { mode in
+                        Text(mode.title(language: appLanguage)).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("display-mode-picker")
+
+                Toggle(appLanguage == "ar" ? "تحريك الجسر وطبقات الطقس" : "Animate bridge and weather layers", isOn: $sceneAnimationEnabled)
+                Picker(appLanguage == "ar" ? "لون التمييز" : "Accent color", selection: $appAccentColorName) {
+                    ForEach(AppAccentColor.allCases) { option in
+                        Label {
+                            Text(option.title(language: appLanguage))
+                        } icon: {
+                            Circle().fill(option.color).frame(width: 12, height: 12)
+                        }
+                        .tag(option.rawValue)
+                        .accessibilityIdentifier("accent-option-\(option.rawValue)")
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("accent-color-picker")
+
+                Picker(appLanguage == "ar" ? "نمط الخط" : "Text style", selection: $appFontStyleName) {
+                    ForEach(AppFontStyle.allCases) { option in
+                        Text(option.title(language: appLanguage)).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("font-style-picker")
+            } header: {
+                Text(appLanguage == "ar" ? "المظهر" : "Appearance")
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "المظهر والخلفية" : "Appearance & Background")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            resetStagedScene()
+        }
+        .onDisappear {
+            resetStagedScene()
+        }
+    }
+
+    private var persistedScene: BackgroundScene {
+        BackgroundScene(rawValue: selectedSceneRaw) ?? .bridge
+    }
+
+    private func resetStagedScene() {
+        stagedScene = persistedScene
+    }
+
+    private var prayerTimesSettings: some View {
+        Form {
+            Section("Prayer calculations") {
+                Picker("Calculation method", selection: $calculationMethod) {
+                    Text("Muslim World League").tag(3)
+                    Text("Egyptian General Authority").tag(5)
+                    Text("Umm Al-Qura, Makkah").tag(4)
+                    Text("University of Islamic Sciences, Karachi").tag(1)
+                    Text("ISNA").tag(2)
+                }
+                Picker("Asr calculation", selection: $asrSchool) {
+                    Text("Shafi'i").tag(0)
+                    Text("Hanafi").tag(1)
+                }
+                Toggle("Use 24-hour clock", isOn: $uses24HourClock)
+                    .accessibilityIdentifier("clock-format-toggle")
+                    .onChange(of: uses24HourClock) { value in
+                        viewModel.setClockFormat(value)
+                    }
+            }
+            Section {
+                DisclosureGroup("Adjust prayer times") {
+                    offsetStepper("Fajr", value: $fajrOffset)
+                    offsetStepper("Dhuhr", value: $dhuhrOffset)
+                    offsetStepper("Asr", value: $asrOffset)
+                    offsetStepper("Maghrib", value: $maghribOffset)
+                    offsetStepper("Isha", value: $ishaOffset)
+                    Button("Reset all adjustments") {
+                        fajrOffset = 0
+                        dhuhrOffset = 0
+                        asrOffset = 0
+                        maghribOffset = 0
+                        ishaOffset = 0
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .tint(accent)
+                    .padding(.top, 4)
+                }
+            } header: {
+                Text("Fine tuning")
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "مواقيت الصلاة" : "Prayer Times")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var notificationSettings: some View {
+        Form {
+            prayerNotificationsSection
+        }
+        .navigationTitle(appLanguage == "ar" ? "الإشعارات" : "Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var widgetSettings: some View {
+        Form {
+            Section("Widgets") {
+                Picker("Next Prayer — circular", selection: $widgetCircularPrayerLayout) {
+                    Text("Progress ring").tag("progress")
+                    Text("Prayer time").tag("time")
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("widget-circular-layout-picker")
+                Picker("Next Prayer — rectangular", selection: $widgetRectangularPrayerLayout) {
+                    Text("Next prayer").tag("next")
+                    Text("Prayer schedule").tag("schedule")
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("widget-rectangular-layout-picker")
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "الأدوات" : "Widgets")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var aboutSettings: some View {
+        Form {
+            Section(appLanguage == "ar" ? "حول هذا التحديث" : "About this update") {
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.17"
+                let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "19"
+                Text(appLanguage == "ar" ? "الإصدار \(version) (\(build))" : "Version \(version) (\(build))")
+                    .font(.footnote.weight(.semibold))
+                Text(appLanguage == "ar" ? "تصحيح التقويم ليعرض السنة الحالية والسنوات القادمة، وتحسين المشاهد والطيور والطائرات، وإضافة الثيم الداكن/الفاتح وفصل إعداد اللغة، مع الحفاظ على مواقيت الصلاة والطقس." : "Corrected the calendar to show the current and future years, improved scenes, birds, and aircraft, and added Dark/Light themes with an independent language setting while preserving prayer times and weather.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section(appLanguage == "ar" ? "مصادر البيانات والصور" : "Data and image sources") {
+                Link(appLanguage == "ar" ? "مواقيت الصلاة: AlAdhan" : "Prayer times: AlAdhan", destination: URL(string: "https://aladhan.com/prayer-times-api")!)
+                Link(appLanguage == "ar" ? "تقديرات الطقس: Open-Meteo" : "Weather estimates: Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
+                Text(appLanguage == "ar" ? "مشهد جسر دلال مستوحى من صورة لـ Zaxo على Wikimedia Commons، بترخيص CC BY 3.0." : "Dalal Bridge artwork is adapted from a photograph by Zaxo on Wikimedia Commons, licensed CC BY 3.0.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Link(appLanguage == "ar" ? "صورة الجسر الأصلية" : "Original bridge photograph", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Delal_Bridge_in_Zakho_(201).jpg")!)
+                Link("CC BY 3.0", destination: URL(string: "https://creativecommons.org/licenses/by/3.0/")!)
+            }
+            if let photo = viewModel.cityBackdropPhoto {
+                Section(appLanguage == "ar" ? "مصادر الخلفية" : "Background sources") {
+                    Text(appLanguage == "ar" ? "صورة الخلفية: " + photo.creditLine : "Background photo: " + photo.creditLine)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let pageURL = photo.pageURL {
+                        Link(appLanguage == "ar" ? "المصدر والترخيص" : "Photo source and license", destination: pageURL)
+                            .font(.caption)
+                    }
+                    if let licenseURL = photo.licenseURL {
+                        Link(photo.license ?? "License", destination: licenseURL)
+                            .font(.caption)
+                    }
+                }
+            }
+        }
+        .navigationTitle(appLanguage == "ar" ? "حول التطبيق والمصادر" : "About & Sources")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var sceneSelectionSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                ZStack(alignment: .bottomLeading) {
+                    BridgeScene(isVisible: true, sceneOverride: stagedScene)
+                        .frame(height: 170)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    Label(stagedScene.title(language: appLanguage), systemImage: stagedScene.symbol)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(14)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(appLanguage == "ar" ? "معاينة الخلفية" : "Background preview")
+                .accessibilityValue(stagedScene.title(language: appLanguage))
+
+                Picker(appLanguage == "ar" ? "المشهد" : "Scene", selection: $stagedScene) {
+                    ForEach(BackgroundScene.allCases) { scene in
+                        Label(scene.title(language: appLanguage), systemImage: scene.symbol)
+                            .tag(scene)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("background-scene-picker")
+
+                Text(appLanguage == "ar" ? "تستخدم المعاينة وقت المدينة والطقس الحاليين. لا يتغير المشهد الحالي حتى تضغط تطبيق المشهد." : "The preview uses the selected city’s local time and current weather. Your current scene stays unchanged until you apply this choice.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    selectedSceneRaw = stagedScene.rawValue
+                } label: {
+                    HStack {
+                        Spacer()
+                        Label(appLanguage == "ar" ? "تطبيق المشهد" : "Apply scene", systemImage: "checkmark.circle.fill")
+                            .fontWeight(.semibold)
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                .disabled(stagedScene.rawValue == selectedSceneRaw)
+                .accessibilityIdentifier("apply-background-scene")
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Label(appLanguage == "ar" ? "خلفية المشهد" : "Scene background", systemImage: "photo.on.rectangle.angled")
+        } footer: {
+            Text(appLanguage == "ar" ? "جسر دلال هو الخيار الافتراضي. تستخدم المناظر الطبيعية صورة أساسية واحدة مع طبقات الشروق والليل والطقس الحية." : "Dalal Bridge is the default. Scenic choices use one base portrait with the same live dawn, night, cloud, rain, fog, and lightning layers.")
         }
     }
 

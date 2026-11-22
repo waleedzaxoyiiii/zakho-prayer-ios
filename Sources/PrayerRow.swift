@@ -39,7 +39,7 @@ struct PrayerRow: View {
 
             Spacer()
 
-            Text(displayTime)
+            amPMContrastedText(displayTime)
                 .font(.system(size: 16, weight: isNext ? .semibold : .medium, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white.opacity(isNext ? 1.0 : 0.86))
         }

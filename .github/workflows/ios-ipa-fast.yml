@@ -32,8 +32,8 @@ jobs:
           import plistlib
 
           project = Path("project.yml").read_text()
-          assert project.count('MARKETING_VERSION: "1.1.14"') == 2
-          assert project.count('CURRENT_PROJECT_VERSION: "16"') == 2
+          assert project.count('MARKETING_VERSION: "1.1.17"') == 2
+          assert project.count('CURRENT_PROJECT_VERSION: "19"') == 2
           group = "group.com.waleedzaxoy.zakhoprayer"
           for name in ("ZakhoPrayer.entitlements", "ZakhoPrayerWidgets.entitlements"):
               with open(name, "rb") as source:
@@ -58,8 +58,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 16' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 16' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.14' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.14' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 19' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 19' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.17' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.17' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -71,12 +71,12 @@ jobs:
           test -s "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Assets.car"
           mkdir -p build/unsigned-ipa/Payload
           cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.14-build-16-unsigned.ipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.17-build-19-unsigned.ipa
           python3 - <<'PY'
           import plistlib
           import zipfile
 
-          path = "build/ZakhoPrayer-1.1.14-build-16-unsigned.ipa"
+          path = "build/ZakhoPrayer-1.1.17-build-19-unsigned.ipa"
           app_info = "Payload/ZakhoPrayer.app/Info.plist"
           widget_info = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
           with zipfile.ZipFile(path) as package:
@@ -85,21 +85,25 @@ jobs:
               assert app_info in names and widget_info in names
               assert "Payload/ZakhoPrayer.app/Assets.car" in names
               assert "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Assets.car" in names
+              for scene in ("SceneMountain", "SceneMountainNight", "SceneForest", "SceneForestNight", "SceneCoast", "SceneCoastNight"):
+                  assert f"Payload/ZakhoPrayer.app/{scene}.jpg" in names, f"Missing scenic resource: {scene}"
+              assert not any(name.endswith("/embedded.mobileprovision") for name in names), "IPA contains a provisioning profile"
+              assert not any("/_CodeSignature/" in name for name in names), "IPA contains a code signature"
               app = plistlib.loads(package.read(app_info))
               widget = plistlib.loads(package.read(widget_info))
               assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
               assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
-              assert app.get("CFBundleVersion") == "16" and app.get("CFBundleShortVersionString") == "1.1.14"
-              assert widget.get("CFBundleVersion") == "16" and widget.get("CFBundleShortVersionString") == "1.1.14"
+              assert app.get("CFBundleVersion") == "19" and app.get("CFBundleShortVersionString") == "1.1.17"
+              assert widget.get("CFBundleVersion") == "19" and widget.get("CFBundleShortVersionString") == "1.1.17"
               assert "NSExtension" not in app
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension"
-          print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.14 (16).")
+          print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.17 (19).")
           PY
 
       - name: Upload unsigned iPhone IPA
         uses: actions/upload-artifact@v4
         with:
           name: ZakhoPrayer-iPhone-IPA
-          path: build/ZakhoPrayer-1.1.14-build-16-unsigned.ipa
+          path: build/ZakhoPrayer-1.1.17-build-19-unsigned.ipa
           if-no-files-found: error
           retention-days: 30

@@ -32,18 +32,19 @@ private struct LegacyMainTabBar: View {
         .padding(.horizontal, 12)
         .padding(.top, 7)
         .padding(.bottom, 4)
-        .background(.ultraThinMaterial)
+        .readableMaterial()
         .overlay(alignment: .top) {
             Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
         }
     }
 }
 
-enum MainTab: String, CaseIterable, Identifiable {
+enum MainTab: String, CaseIterable, Identifiable, Hashable {
     case prayer
     case duas
     case qibla
     case tasbeeh
+    case tracker
 
     var id: String { rawValue }
 
@@ -53,6 +54,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .duas: return AppLanguage.text(english: "Duas", arabic: "الأدعية")
         case .qibla: return AppLanguage.text(english: "Qibla", arabic: "القبلة")
         case .tasbeeh: return AppLanguage.text(english: "Tasbeeh", arabic: "التسبيح")
+        case .tracker: return AppLanguage.text(english: "Tracker", arabic: "المتابعة")
         }
     }
 
@@ -62,6 +64,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .duas: return "book.closed"
         case .qibla: return "location.north.circle"
         case .tasbeeh: return "circle.grid.3x3"
+        case .tracker: return "checkmark.circle"
         }
     }
 
@@ -71,12 +74,14 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .duas: return "book.closed.fill"
         case .qibla: return "location.north.circle.fill"
         case .tasbeeh: return "circle.grid.3x3.fill"
+        case .tracker: return "checkmark.circle.fill"
         }
     }
 }
 
 struct FeaturePage: View {
     let tab: MainTab
+    var trackerStore: PrayerTrackerStore?
 
     var body: some View {
         switch tab {
@@ -88,6 +93,8 @@ struct FeaturePage: View {
             QiblaPage()
         case .tasbeeh:
             PersistentTasbeehPage()
+        case .tracker:
+            PrayerTrackerPage(store: trackerStore ?? PrayerTrackerStore())
         }
     }
 }
@@ -147,7 +154,7 @@ private struct DuasPage: View {
                     }
                     .padding(15)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .readableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 1))
                 }
             }
@@ -268,7 +275,7 @@ private struct QiblaPage: View {
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
 
                 Text("The compass uses your device's heading and a brief location fix for true north. The Qibla bearing, prayer times, and weather follow the selected city.")
@@ -430,7 +437,7 @@ private struct TasbeehPage: View {
                 }
                 .padding(19)
                 .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
             }
             .padding(.horizontal, 20)
@@ -555,8 +562,7 @@ struct WeatherSourceDetails: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .background(Color(red: 0.035, green: 0.06, blue: 0.10).ignoresSafeArea())
-            .environment(\.colorScheme, .dark)
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
         }
     }
 

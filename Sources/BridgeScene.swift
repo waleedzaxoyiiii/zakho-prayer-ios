@@ -1,14 +1,17 @@
 import SwiftUI
+import UIKit
 
 struct BridgeScene: View {
     @EnvironmentObject private var viewModel: PrayerViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("scene.animation") private var animationsEnabled = true
+    @AppStorage(BackgroundScene.preferenceKey) private var selectedSceneRaw = BackgroundScene.bridge.rawValue
     @StateObject private var moonModel = LiveMoonModel()
 
     private var cityTimeZone: TimeZone { viewModel.city.timeZone }
     private let isVisible: Bool
+    private let sceneOverride: BackgroundScene?
 
     #if targetEnvironment(simulator)
     private var isTestPreview: Bool {
@@ -18,8 +21,9 @@ struct BridgeScene: View {
     private var isTestPreview: Bool { false }
     #endif
 
-    init(isVisible: Bool = true) {
+    init(isVisible: Bool = true, sceneOverride: BackgroundScene? = nil) {
         self.isVisible = isVisible
+        self.sceneOverride = sceneOverride
     }
 
     #if targetEnvironment(simulator)
@@ -50,6 +54,7 @@ struct BridgeScene: View {
     }
 
     private func sceneContent(at date: Date, size: CGSize) -> some View {
+        let selectedScene = sceneOverride ?? BackgroundScene(rawValue: selectedSceneRaw) ?? .bridge
         #if targetEnvironment(simulator)
         let weather = preview.condition != nil ? nil : (viewModel.isWeatherStale ? nil : viewModel.weather)
         #else
@@ -75,7 +80,8 @@ struct BridgeScene: View {
         )
         let backgroundAsset = SkyBackgroundAsset.name(
             condition: effectiveCondition,
-            solarElevationDegrees: solar.elevationDegrees
+            solarElevationDegrees: solar.elevationDegrees,
+            scene: selectedScene
         )
         let effects = SkyWeatherEffects(
             condition: effectiveCondition,
@@ -98,15 +104,17 @@ struct BridgeScene: View {
         let windSpeed = max(0, weather?.windSpeedKmh ?? 0)
         let windDirection = weather?.windDirectionDegrees ?? 270
         let motionEnabled = isVisible && (animationsEnabled || isTestPreview) && !reduceMotion && scenePhase == .active
-        let nightCloudShade = effects.cloudCover * (isDark ? 0.98 : 0.14)
+        // Cloudy nights should remain legible: the previous near-opaque multiply
+        // layer could make an otherwise valid scenic photograph look black.
+        let nightCloudShade = effects.cloudCover * (isDark ? 0.36 : 0.14)
         let allowsAirTraffic = effectiveCondition == nil
             || effectiveCondition == .clear
             || effectiveCondition == .partlyCloudy
             || effectiveCondition == .cloudy
 
         return ZStack {
-            cityBackground(asset: backgroundAsset, size: size, tint: foregroundTint(elevation: solar.elevationDegrees, effects: effects))
-                .id(backgroundAsset + viewModel.city.id)
+            cityBackground(asset: backgroundAsset, scene: selectedScene, size: size, tint: foregroundTint(elevation: solar.elevationDegrees, effects: effects))
+                .id(backgroundAsset + viewModel.city.id + selectedScene.rawValue)
                 .transition(.opacity)
 
             LiveSkyGradient(solar: solar, condition: effectiveCondition, effects: effects)
@@ -178,7 +186,9 @@ struct BridgeScene: View {
                 }
 
                 if motionEnabled && allowsAirTraffic {
-                    DistantAircraft(date: previewDate, timeZone: cityTimeZone, isNight: isDark)
+                    // Navigation lights become visible through civil twilight, not only after
+                    // astronomical darkness. The aircraft remains an overlay on the live sky.
+                    DistantAircraft(date: previewDate, timeZone: cityTimeZone, showsNavigationLights: solar.elevationDegrees < 4)
                         .transition(.opacity)
                 }
             }
@@ -248,14 +258,14 @@ struct BridgeScene: View {
     }
 
     @ViewBuilder
-    private func cityBackground(asset: String, size: CGSize, tint: Color) -> some View {
-        if !viewModel.city.isZakho, let photo = viewModel.cityBackdropPhoto {
+    private func cityBackground(asset: String, scene: BackgroundScene, size: CGSize, tint: Color) -> some View {
+        if scene == .bridge, !viewModel.city.isZakho, let photo = viewModel.cityBackdropPhoto {
             AsyncImage(url: photo.imageURL) { phase in
                 Group {
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
-                        Image(asset).resizable().scaledToFill()
+                        localBackgroundImage(asset: asset)
                     }
                 }
                 .frame(width: max(1, size.width), height: max(1, size.height), alignment: .center)
@@ -267,13 +277,31 @@ struct BridgeScene: View {
             .colorMultiply(tint)
             .accessibilityHidden(true)
         } else {
-            Image(asset)
-                .resizable()
-                .scaledToFill()
+            localBackgroundImage(asset: asset)
                 .frame(width: max(1, size.width), height: max(1, size.height), alignment: .center)
                 .clipped()
                 .colorMultiply(tint)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// Asset-catalog lookup is explicit so a missing resource can never render as a black view.
+    @ViewBuilder
+    private func localBackgroundImage(asset: String) -> some View {
+        let bundledJPEG = Bundle.main.path(forResource: asset, ofType: "jpg")
+            .flatMap { UIImage(contentsOfFile: $0) }
+        if let image = bundledJPEG
+            ?? UIImage(named: asset)
+            ?? UIImage(named: SkyBackgroundAsset.day.rawValue) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else {
+            LinearGradient(
+                colors: [Color(red: 0.12, green: 0.28, blue: 0.48), Color(red: 0.72, green: 0.78, blue: 0.70)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 }
@@ -732,10 +760,10 @@ private struct DistantBirdFlock: View {
                 at: date,
                 timeZone: timeZone,
                 channel: 0xB17D,
-                gapRange: 105...330,
+                gapRange: SkyTrafficCadence.birdsGap,
                 durationRange: 13...25,
                 longQuietProbability: 0.22,
-                longQuietRange: 120...540
+                longQuietRange: SkyTrafficCadence.birdsLongQuiet
             ) else { return }
 
             let direction: CGFloat = CGFloat(event.direction)
@@ -770,7 +798,7 @@ private struct DistantBirdFlock: View {
 private struct DistantAircraft: View {
     let date: Date
     let timeZone: TimeZone
-    let isNight: Bool
+    let showsNavigationLights: Bool
 
     var body: some View {
         Canvas { context, size in
@@ -778,13 +806,13 @@ private struct DistantAircraft: View {
                 at: date,
                 timeZone: timeZone,
                 channel: 0xA1F7,
-                gapRange: 75...390,
+                gapRange: SkyTrafficCadence.aircraftGap,
                 durationRange: 30...58,
                 longQuietProbability: 0.20,
-                longQuietRange: 150...660
+                longQuietRange: SkyTrafficCadence.aircraftLongQuiet
             ) else { return }
 
-            let lineColor = isNight ? Color.white.opacity(0.80) : Color(red: 0.14, green: 0.18, blue: 0.22).opacity(0.46)
+            let lineColor = showsNavigationLights ? Color.white.opacity(0.80) : Color(red: 0.14, green: 0.18, blue: 0.22).opacity(0.46)
             var aircraft: [(direction: CGFloat, pathOffset: Double, progress: Double, scale: CGFloat)] = [
                 (CGFloat(event.direction), event.pathOffset, event.progress, CGFloat(0.62 + event.random(4) * 0.62))
             ]
@@ -821,12 +849,24 @@ private struct DistantAircraft: View {
                 tail.addLine(to: CGPoint(x: x - plane.direction * length * 0.28, y: y + 1.6 * plane.scale))
                 context.stroke(tail, with: .color(lineColor.opacity(0.82)), style: StrokeStyle(lineWidth: 0.9 * plane.scale, lineCap: .round))
 
-                if isNight {
-                    let blink = sin(date.timeIntervalSince1970 * 2.1 + event.random(UInt64(5 + aircraftIndex)) * 6) > 0.15 ? 0.92 : 0.18
-                    let red = Path(ellipseIn: CGRect(x: x - plane.direction * length * 0.04, y: y - 3.8 * plane.scale, width: 1.7 * plane.scale, height: 1.7 * plane.scale))
-                    let green = Path(ellipseIn: CGRect(x: x + plane.direction * length * 0.10, y: y + 2.2 * plane.scale, width: 1.5 * plane.scale, height: 1.5 * plane.scale))
-                    context.fill(red, with: .color(Color.red.opacity(blink)))
-                    context.fill(green, with: .color(Color.green.opacity(blink * 0.82)))
+                if showsNavigationLights {
+                    // Red/green position lights stay steady; the white anti-collision strobe
+                    // flashes independently so the aircraft reads naturally at a distance.
+                    let redPoint = CGPoint(x: x - plane.direction * length * 0.04, y: y - 3.8 * plane.scale)
+                    let greenPoint = CGPoint(x: x + plane.direction * length * 0.10, y: y + 2.2 * plane.scale)
+                    let red = Path(ellipseIn: CGRect(x: redPoint.x - 1.15 * plane.scale, y: redPoint.y - 1.15 * plane.scale, width: 2.3 * plane.scale, height: 2.3 * plane.scale))
+                    let green = Path(ellipseIn: CGRect(x: greenPoint.x - 1.05 * plane.scale, y: greenPoint.y - 1.05 * plane.scale, width: 2.1 * plane.scale, height: 2.1 * plane.scale))
+                    context.fill(red, with: .color(Color.red.opacity(0.94)))
+                    context.fill(green, with: .color(Color.green.opacity(0.86)))
+
+                    let strobePhase = sin(date.timeIntervalSince1970 * 2.35 + event.random(UInt64(5 + aircraftIndex)) * 6.0)
+                    if strobePhase > 0.72 {
+                        let strobePoint = CGPoint(x: x + plane.direction * length * 0.42, y: y - 0.4 * plane.scale)
+                        let glow = Path(ellipseIn: CGRect(x: strobePoint.x - 2.6 * plane.scale, y: strobePoint.y - 2.6 * plane.scale, width: 5.2 * plane.scale, height: 5.2 * plane.scale))
+                        let strobe = Path(ellipseIn: CGRect(x: strobePoint.x - 1.25 * plane.scale, y: strobePoint.y - 1.25 * plane.scale, width: 2.5 * plane.scale, height: 2.5 * plane.scale))
+                        context.fill(glow, with: .color(Color.white.opacity(0.22)))
+                        context.fill(strobe, with: .color(Color.white.opacity(0.98)))
+                    }
                 }
             }
         }

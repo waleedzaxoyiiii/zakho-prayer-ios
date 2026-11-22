@@ -3,12 +3,22 @@ import Foundation
 import UserNotifications
 
 private final class PrayerNotificationPresentationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    var responseHandler: ((UNNotificationResponse, @escaping () -> Void) -> Void)?
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .list, .sound])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        responseHandler?(response, completionHandler)
     }
 }
 
@@ -49,10 +59,78 @@ final class PrayerNotificationManager: ObservableObject {
     private let notificationCenter = UNUserNotificationCenter.current()
     private let prayerService = PrayerService()
     private let delegate = PrayerNotificationPresentationDelegate()
+    private let trackerReminderService = PrayerTrackerReminderService.shared
     private var scheduleRevision = 0
 
     private init() {
         notificationCenter.delegate = delegate
+        delegate.responseHandler = { [weak self] response, completionHandler in
+            guard let self else {
+                completionHandler()
+                return
+            }
+            Task { @MainActor in
+                await self.forwardTrackerResponse(response)
+                completionHandler()
+            }
+        }
+        Task { await trackerReminderService.registerNotificationActions() }
+    }
+
+    /// The tracker store owns the current entry/status. Install a resolver at the
+    /// integration boundary so notification actions never invent or persist status.
+    func setTrackerResponseResolver(
+        _ resolver: @escaping (String) -> (PrayerTrackerReminderEntry, PrayerTrackerReminderStatus)?
+    ) {
+        trackerResponseResolver = resolver
+    }
+
+    func setTrackerResponseHandlers(
+        record: @escaping (PrayerTrackerReminderEntry) -> Void,
+        navigate: @escaping () -> Void,
+        configuration: @escaping () -> PrayerTrackerReminderService.Configuration
+    ) {
+        trackerRecordHandler = record
+        trackerNavigationHandler = navigate
+        trackerConfigurationProvider = configuration
+    }
+
+    private var trackerResponseResolver: ((String) -> (PrayerTrackerReminderEntry, PrayerTrackerReminderStatus)?)?
+    private var trackerRecordHandler: ((PrayerTrackerReminderEntry) -> Void)?
+    private var trackerNavigationHandler: (() -> Void)?
+    private var trackerConfigurationProvider: (() -> PrayerTrackerReminderService.Configuration)?
+
+    /// Grouped end-of-day notifications carry `entryIDs`; ordinary reminders carry
+    /// `entryID`. Keep the two forms in one routing helper so an action cannot silently
+    /// lose the grouped entries.
+    nonisolated static func trackerEntryIDs(from userInfo: [AnyHashable: Any]) -> [String] {
+        if let entryIDs = userInfo["entryIDs"] as? [String] {
+            var seen = Set<String>()
+            return entryIDs.filter { !$0.isEmpty && seen.insert($0).inserted }
+        }
+        guard let entryID = userInfo["entryID"] as? String, !entryID.isEmpty else { return [] }
+        return [entryID]
+    }
+
+    private func forwardTrackerResponse(_ response: UNNotificationResponse) async {
+        guard response.notification.request.identifier.hasPrefix(PrayerTrackerReminderService.identifierPrefix) else {
+            return
+        }
+        trackerNavigationHandler?()
+        // The action only opens the tracker. Status is user-selected in the tracker;
+        // never infer `.onTime` (or any other status) from a notification response.
+        let entryIDs = Self.trackerEntryIDs(from: response.notification.request.content.userInfo)
+        guard let resolver = trackerResponseResolver else { return }
+        let configuration = trackerConfigurationProvider?() ?? .init()
+        for entryID in entryIDs {
+            guard let (entry, status) = resolver(entryID) else { continue }
+            await trackerReminderService.handle(
+                response: response,
+                entry: entry,
+                currentStatus: status,
+                configuration: configuration
+            )
+        }
     }
 
     var permissionIsDenied: Bool { authorizationStatus == .denied }
@@ -193,7 +271,9 @@ final class PrayerNotificationManager: ObservableObject {
             let existing = await notificationCenter.pendingNotificationRequests()
             guard revision == scheduleRevision, isCurrent(city) else { return }
             let nonPrayerRequestCount = existing.filter { !$0.identifier.hasPrefix(Self.identifierPrefix) }.count
-            let capacity = max(0, min(Self.safePendingLimit, 64 - nonPrayerRequestCount))
+            let trackerReservation = UserDefaults.standard.bool(forKey: PrayerTrackerReminderService.enabledDefaultsKey)
+                ? PrayerTrackerReminderService.reservedSlotCount : 0
+            let capacity = max(0, min(Self.safePendingLimit, 64 - nonPrayerRequestCount - trackerReservation))
             let selectedPlans = Array(plans.prefix(capacity))
             let oldPrayerIdentifiers = existing
                 .filter { $0.identifier.hasPrefix(Self.identifierPrefix) }

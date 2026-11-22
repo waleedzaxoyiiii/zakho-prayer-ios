@@ -19,6 +19,24 @@ targets:
       - path: Sources
         excludes:
           - WidgetExtension/**
+          - SceneMountain.jpg
+          - SceneForest.jpg
+          - SceneCoast.jpg
+          - SceneMountainNight.jpg
+          - SceneForestNight.jpg
+          - SceneCoastNight.jpg
+      - path: Sources/SceneMountain.jpg
+        type: resource
+      - path: Sources/SceneForest.jpg
+        type: resource
+      - path: Sources/SceneCoast.jpg
+        type: resource
+      - path: Sources/SceneMountainNight.jpg
+        type: resource
+      - path: Sources/SceneForestNight.jpg
+        type: resource
+      - path: Sources/SceneCoastNight.jpg
+        type: resource
       - path: Assets.xcassets
       - path: Localizations
     dependencies:
@@ -29,10 +47,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
-        CURRENT_PROJECT_VERSION: "16"
-        MARKETING_VERSION: "1.1.14"
-        INFOPLIST_KEY_CFBundleVersion: "16"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.14"
+        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "1.1.17"
+        INFOPLIST_KEY_CFBundleVersion: "19"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.17"
         PRODUCT_NAME: ZakhoPrayer
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer
         GENERATE_INFOPLIST_FILE: YES
@@ -62,10 +80,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
-        CURRENT_PROJECT_VERSION: "16"
-        MARKETING_VERSION: "1.1.14"
-        INFOPLIST_KEY_CFBundleVersion: "16"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.14"
+        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "1.1.17"
+        INFOPLIST_KEY_CFBundleVersion: "19"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.1.17"
         PRODUCT_NAME: ZakhoPrayerWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Zakho Prayer Widgets
         GENERATE_INFOPLIST_FILE: YES

@@ -262,7 +262,7 @@ struct PersistentTasbeehPage: View {
                         }
                         .padding(15)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                        .readableMaterial(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
@@ -358,7 +358,7 @@ struct PersistentTasbeehPage: View {
                 }
                 .padding(19)
                 .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .readableMaterial(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
             }
             .padding(.horizontal, 20)

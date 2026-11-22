@@ -56,7 +56,7 @@ struct DailyDuasPage: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .readableMaterial(in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             }
             .accessibilityLabel("Refresh dua library")
@@ -104,7 +104,7 @@ struct DailyDuasPage: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .readableMaterial(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -126,7 +126,7 @@ struct DailyDuasPage: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 42)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .readableMaterial(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
         .accessibilityIdentifier("daily-dua-empty-saved")
     }
@@ -224,7 +224,7 @@ private struct DailyDuaCard: View {
             }
         }
         .padding(17)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .readableMaterial(in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
     }

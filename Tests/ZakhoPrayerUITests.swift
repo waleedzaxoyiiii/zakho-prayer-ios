@@ -38,6 +38,71 @@ final class ZakhoPrayerUITests: XCTestCase {
         capture("03-twenty-four-hour-home")
     }
 
+    func testTrackerUsesUnrecordedSaveEditAndFutureYearNavigation() throws {
+        app.buttons["Tracker"].tap()
+        let tracker = app.scrollViews["prayer-tracker-scroll"]
+        XCTAssertTrue(tracker.waitForExistence(timeout: 10))
+        let editButton = app.buttons["tracker-edit-day"]
+        XCTAssertTrue(editButton.waitForExistence(timeout: 5))
+
+        editButton.tap()
+        for prayer in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] {
+            setTrackerPrayerStatus(prayer, to: "unrecorded")
+        }
+        app.buttons["tracker-save-day"].tap()
+        let fajrStatus = app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Fajr").firstMatch
+        XCTAssertTrue(fajrStatus.waitForExistence(timeout: 5))
+        XCTAssertEqual(fajrStatus.label, "Unrecorded", "An untouched prayer must never appear as Not prayed.")
+
+        app.buttons["tracker-edit-day"].tap()
+        setTrackerPrayerStatus("Fajr", to: "onTime")
+        setTrackerPrayerStatus("Dhuhr", to: "late")
+        setTrackerPrayerStatus("Asr", to: "notPrayed")
+        app.buttons["tracker-save-day"].tap()
+        XCTAssertEqual(fajrStatus.label, "On time")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Dhuhr").firstMatch.label, "Late")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Asr").firstMatch.label, "Not prayed")
+
+        app.buttons["tracker-edit-day"].tap()
+        setTrackerPrayerStatus("Fajr", to: "late")
+        app.buttons["tracker-save-day"].tap()
+        XCTAssertEqual(fajrStatus.label, "Late", "The Edit action must update the previously saved entry.")
+
+        let year = app.staticTexts["tracker-annual-year"]
+        for _ in 0..<10 where !year.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(year.waitForExistence(timeout: 5))
+        var cityCalendar = Calendar(identifier: .gregorian)
+        cityCalendar.timeZone = TimeZone(identifier: "Asia/Baghdad")!
+        let currentYear = cityCalendar.component(.year, from: Date())
+        XCTAssertEqual(year.label, String(currentYear))
+        XCTAssertFalse(app.buttons["tracker-previous-year"].isEnabled, "The annual view must not move before the city's current year.")
+        XCTAssertTrue(app.buttons["tracker-next-year"].isEnabled, "The annual view must advance into future years.")
+        app.buttons["tracker-next-year"].tap()
+        XCTAssertEqual(year.label, String(currentYear + 1))
+        XCTAssertTrue(app.buttons["tracker-previous-year"].isEnabled, "A future year must be reachable from the current year.")
+        app.buttons["tracker-previous-year"].tap()
+        XCTAssertEqual(year.label, String(currentYear))
+
+        let monthlyMonth = app.descendants(matching: .any).matching(identifier: "tracker-monthly-month").firstMatch
+        for _ in 0..<12 where !monthlyMonth.isHittable { tracker.swipeUp() }
+        XCTAssertTrue(monthlyMonth.waitForExistence(timeout: 5))
+        let previousMonth = app.buttons["tracker-previous-month"]
+        let nextMonth = app.buttons["tracker-next-month"]
+        XCTAssertTrue(previousMonth.exists)
+        XCTAssertTrue(nextMonth.exists)
+        for _ in 0..<12 where previousMonth.isEnabled {
+            previousMonth.tap()
+        }
+        XCTAssertFalse(previousMonth.isEnabled, "The monthly view must stop before the city's current year.")
+        for _ in 0..<12 {
+            nextMonth.tap()
+        }
+        XCTAssertTrue(monthlyMonth.label.contains(String(currentYear + 1)), "The monthly view must cross into the next year.")
+
+        let statsPicker = app.descendants(matching: .any).matching(identifier: "tracker-stats-period-picker").firstMatch
+        XCTAssertTrue(statsPicker.exists, "Day, week, month, and year statistics are shown below the tracker.")
+    }
+
     func testPrayerNotificationSettingsArePerPrayerAndOffUntilEnabled() throws {
         let home = app.scrollViews["prayer-home-screen"]
         XCTAssertTrue(home.waitForExistence(timeout: 15))
@@ -45,6 +110,7 @@ final class ZakhoPrayerUITests: XCTestCase {
             home.swipeDown()
         }
         app.buttons["Open prayer and scene settings"].tap()
+        openSettingsCategory("Notifications")
 
         let notifications = app.switches["prayer-notifications-toggle"]
         XCTAssertTrue(notifications.waitForExistence(timeout: 10))
@@ -110,7 +176,7 @@ final class ZakhoPrayerUITests: XCTestCase {
                 XCTAssertTrue(app.buttons["open-ios-notification-settings"].exists)
             }
         }
-        app.buttons["Done"].tap()
+        app.navigationBars.buttons["Settings"].tap()
     }
 
     func testWeatherSourceImmersiveModeAndFeatureNavigation() throws {
@@ -202,6 +268,30 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["weather-location"].label, "Zakho Kurdistan")
     }
 
+    func testLanguageAndAppearanceAreSeparateSettingsCategories() throws {
+        let home = app.scrollViews["prayer-home-screen"]
+        XCTAssertTrue(home.waitForExistence(timeout: 15))
+        let settings = app.buttons["open-settings"]
+        for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
+        XCTAssertTrue(settings.isHittable)
+        settings.tap()
+
+        let languageCategory = app.buttons["settings-category-language"]
+        XCTAssertTrue(languageCategory.waitForExistence(timeout: 5))
+        languageCategory.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "app-language-picker").firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Settings"].tap()
+
+        openSettingsCategory("Appearance & Background")
+        let form = app.collectionViews.firstMatch
+        let modePicker = app.descendants(matching: .any).matching(identifier: "display-mode-picker").firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 5))
+        for _ in 0..<12 where !modePicker.isHittable { form.swipeUp() }
+        XCTAssertTrue(modePicker.waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settings-done"].tap()
+    }
+
     func testTasbeehCountPersistsAfterAppRelaunch() throws {
         app.buttons["Tasbeeh"].tap()
         let back = app.buttons["tasbeeh-back-to-list"]
@@ -229,6 +319,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
         settings.tap()
+        openSettingsCategory("Widgets")
         let settingsForm = app.collectionViews.firstMatch
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
 
@@ -242,7 +333,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(rectangularLayoutPicker.waitForExistence(timeout: 5))
         XCTAssertTrue(circularLayoutPicker.isHittable)
         XCTAssertTrue(rectangularLayoutPicker.isHittable)
-        app.buttons["settings-done"].tap()
+        app.navigationBars.buttons["Settings"].tap()
     }
 
     func testAccentColorNavigationScreenshotsAndPersistence() throws {
@@ -272,11 +363,26 @@ final class ZakhoPrayerUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         for _ in 0..<3 where !settings.isHittable { home.swipeDown() }
         settings.tap()
+        let languageCategory = app.buttons["settings-category-language"]
+        XCTAssertTrue(languageCategory.waitForExistence(timeout: 5), "Language has its own settings category.")
+        languageCategory.tap()
         let option = app.descendants(matching: .any)
             .matching(identifier: "language-option-\(code)").firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 10), "Missing language option: \(code)")
         option.tap()
+        let back = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Settings", "الإعدادات")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Missing localized settings back button.")
+        back.tap()
         app.buttons["settings-done"].tap()
+    }
+
+    private func setTrackerPrayerStatus(_ prayer: String, to status: String) {
+        let menu = app.buttons["tracker-status-\(prayer)"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "Missing status menu for \(prayer).")
+        menu.tap()
+        let option = app.buttons["tracker-status-option-\(prayer)-\(status)"]
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "Missing \(status) status for \(prayer).")
+        option.tap()
     }
 
     private func setClock24Hour(_ enabled: Bool) {
@@ -285,6 +391,7 @@ final class ZakhoPrayerUITests: XCTestCase {
             home.swipeDown()
         }
         app.buttons["Open prayer and scene settings"].tap()
+        openSettingsCategory("Prayer Times")
         let settingsForm = app.collectionViews.firstMatch
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
         let toggle = app.switches["clock-format-toggle"]
@@ -305,7 +412,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         expectation(for: changed, evaluatedWith: toggle)
         waitForExpectations(timeout: 5)
         capture(enabled ? "settings-24-hour" : "settings-12-hour")
-        app.buttons["Done"].tap()
+        app.navigationBars.buttons["Settings"].tap()
     }
 
     private func setAccentColor(_ name: String) {
@@ -315,6 +422,7 @@ final class ZakhoPrayerUITests: XCTestCase {
         for _ in 0..<4 where !settings.isHittable { home.swipeDown() }
         XCTAssertTrue(settings.isHittable)
         settings.tap()
+        openSettingsCategory("Appearance & Background")
 
         let form = app.collectionViews.firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 5))
@@ -329,7 +437,14 @@ final class ZakhoPrayerUITests: XCTestCase {
             .matching(identifier: "accent-option-\(name)").firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 5), "Missing accent option: \(name)")
         option.tap()
+        app.navigationBars.buttons["Settings"].tap()
         app.buttons["settings-done"].tap()
+    }
+
+    private func openSettingsCategory(_ title: String) {
+        let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 5), "Missing settings category: \(title)")
+        category.tap()
     }
 
     private func assertActiveAccent(_ expected: String) {
