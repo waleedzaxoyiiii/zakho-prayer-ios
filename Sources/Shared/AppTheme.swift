@@ -129,12 +129,14 @@ private struct LightModeReadableMaterialModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                if colorScheme == .light {
-                    shape.fill(Color(uiColor: .secondarySystemBackground))
-                } else {
-                    shape.fill(.ultraThinMaterial)
+                Group {
+                    if colorScheme == .light {
+                        shape.fill(Color(uiColor: .secondarySystemBackground))
+                    } else {
+                        shape.fill(.ultraThinMaterial)
+                    }
                 }
+                .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
     }
 }
