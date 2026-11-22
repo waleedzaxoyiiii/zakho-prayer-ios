@@ -205,20 +205,23 @@ final class TasbeehCounterStore: ObservableObject {
 struct PersistentTasbeehPage: View {
     @Environment(\.appAccent) private var accent
     @StateObject private var store: TasbeehCounterStore
+    @State private var activeItemID: String?
 
     init(defaults: UserDefaults = .standard) {
-        _store = StateObject(wrappedValue: TasbeehCounterStore(defaults: defaults))
+        let store = TasbeehCounterStore(defaults: defaults)
+        _store = StateObject(wrappedValue: store)
+        _activeItemID = State(initialValue: store.selectedItem?.id)
     }
 
     var body: some View {
         Group {
-            if let item = store.selectedItem {
+            if let itemID = activeItemID, let item = TasbeehLibrary.item(id: itemID) {
                 counterScreen(for: item)
             } else {
                 listScreen
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: store.selectedItem)
+        .animation(.easeInOut(duration: 0.2), value: activeItemID)
     }
 
     private var listScreen: some View {
@@ -227,7 +230,10 @@ struct PersistentTasbeehPage: View {
                 pageHeader
                 ForEach(TasbeehLibrary.items) { item in
                     let progress = store.progress(for: item)
-                    Button { store.select(item) } label: {
+                    Button {
+                        activeItemID = item.id
+                        store.select(item)
+                    } label: {
                         HStack(spacing: 13) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(item.displayTitle)
@@ -282,7 +288,10 @@ struct PersistentTasbeehPage: View {
         let progress = store.progress(for: item)
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                Button { store.clearSelection() } label: {
+                Button {
+                    activeItemID = nil
+                    store.clearSelection()
+                } label: {
                     Label("All remembrances", systemImage: "chevron.left")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.82))
