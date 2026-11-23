@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned-ipa:
-    name: Zakho Prayer unsigned iPhone IPA
+    name: ZBang unsigned iPhone IPA
     instance_type: mac_mini_m2
     max_build_duration: 55
     environment:
@@ -83,12 +83,12 @@ workflows:
         test -s "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Assets.car"
         mkdir -p build/unsigned-ipa/Payload
         cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
-        /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa
+        /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZBang-1.1.20-build-22-unsigned.ipa
         python3 - <<'PY'
         import plistlib
         import zipfile
 
-        path = "build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa"
+        path = "build/ZBang-1.1.20-build-22-unsigned.ipa"
         app_info = "Payload/ZakhoPrayer.app/Info.plist"
         widget_info = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
         with zipfile.ZipFile(path) as package:
@@ -105,9 +105,9 @@ workflows:
             assert not any("/_CodeSignature/" in name for name in names), "IPA contains a code signature"
             app = plistlib.loads(package.read(app_info))
             widget = plistlib.loads(package.read(widget_info))
-            assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
+            assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zbang"
             assert app.get("CFBundleDisplayName") == "ZBang"
-            assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
+            assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zbang.widgets"
             assert app.get("CFBundleVersion") == "22" and app.get("CFBundleShortVersionString") == "1.1.20"
             assert widget.get("CFBundleVersion") == "22" and widget.get("CFBundleShortVersionString") == "1.1.20"
             assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"
@@ -116,4 +116,4 @@ workflows:
         print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.20 (22).")
         PY
     artifacts:
-    - build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa
+    - build/ZBang-1.1.20-build-22-unsigned.ipa

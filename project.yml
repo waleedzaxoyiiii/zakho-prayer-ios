@@ -61,7 +61,7 @@ targets:
         product: Theseus
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zbang
         CURRENT_PROJECT_VERSION: "22"
         MARKETING_VERSION: "1.1.20"
         INFOPLIST_KEY_CFBundleVersion: "22"
@@ -95,7 +95,7 @@ targets:
       - path: Localizations
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zbang.widgets
         CURRENT_PROJECT_VERSION: "22"
         MARKETING_VERSION: "1.1.20"
         INFOPLIST_KEY_CFBundleVersion: "22"
@@ -128,7 +128,7 @@ targets:
       - target: ZakhoPrayer
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zbang.uitests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -144,7 +144,7 @@ targets:
       - target: ZakhoPrayer
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zakhoprayer.new.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.waleedzaxoy.zbang.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "18.0"
