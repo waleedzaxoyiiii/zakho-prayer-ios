@@ -20,6 +20,7 @@ workflows:
         xcodegen generate
         python3 - <<'PY'
         from pathlib import Path
+        import hashlib
         import plistlib
 
         import wave
@@ -29,8 +30,10 @@ workflows:
         assert project.count('CURRENT_PROJECT_VERSION: "22"') == 2
         sound_names = ("Adhan30Sec.wav", "AdhanShort.wav", "SoftChime.wav", "GentleBell.wav", "DoubleTone.wav", "RisingChime.wav", "DawnChime.wav")
         icon = Path("Assets.xcassets/ZakhoPrayerAppIcon.appiconset/AppIcon.png")
-        mark = Path("Assets.xcassets/BrandMark.imageset/ZakhoPrayerLogo.png")
-        assert icon.read_bytes() == mark.read_bytes(), "The app icon must match the current BrandMark."
+        expected_icon_sha256 = "f408eaf9ea255b8988b6c1674e499de0c5a5fa8f925b0753ce97d96c9020cc00"
+        assert hashlib.sha256(icon.read_bytes()).hexdigest() == expected_icon_sha256, "The app icon is not the verified current ZBang icon."
+        full_adhan = Path("Sources/NotificationSounds/AdhanFull.m4a")
+        assert full_adhan.is_file() and "Sources/NotificationSounds/AdhanFull.m4a" in project
         for sound_name in sound_names:
             sound_path = Path("Sources/NotificationSounds") / sound_name
             assert sound_path.is_file() and f"Sources/NotificationSounds/{sound_name}" in project
@@ -101,6 +104,7 @@ workflows:
                 assert f"Payload/ZakhoPrayer.app/{scene}.jpg" in names, f"Missing scenic resource: {scene}"
             for sound in ("Adhan30Sec.wav", "AdhanShort.wav", "SoftChime.wav", "GentleBell.wav", "DoubleTone.wav", "RisingChime.wav", "DawnChime.wav"):
                 assert any(name.endswith("/" + sound) for name in names), f"Missing notification sound: {sound}"
+            assert any(name.endswith("/AdhanFull.m4a") for name in names), "Missing full in-app Adhan recording"
             assert not any(name.endswith("/embedded.mobileprovision") for name in names), "IPA contains a provisioning profile"
             assert not any("/_CodeSignature/" in name for name in names), "IPA contains a code signature"
             app = plistlib.loads(package.read(app_info))

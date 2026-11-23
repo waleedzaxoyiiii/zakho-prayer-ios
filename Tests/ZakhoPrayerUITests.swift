@@ -38,35 +38,32 @@ final class ZakhoPrayerUITests: XCTestCase {
         capture("03-twenty-four-hour-home")
     }
 
-    func testTrackerUsesUnrecordedSaveEditAndFutureYearNavigation() throws {
+    func testTrackerUsesRowLevelPrayerEditingAndFutureYearNavigation() throws {
         app.buttons["Tracker"].tap()
         let tracker = app.scrollViews["prayer-tracker-scroll"]
         XCTAssertTrue(tracker.waitForExistence(timeout: 10))
-        let editButton = app.buttons["tracker-edit-day"]
-        XCTAssertTrue(editButton.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tracker-edit-day"].exists, "The global Edit button must be removed.")
 
-        editButton.tap()
         for prayer in ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] {
-            setTrackerPrayerStatus(prayer, to: "unrecorded")
+            if app.buttons["tracker-edit-prayer-\(prayer)"].exists {
+                setTrackerPrayerStatus(prayer, to: "unrecorded")
+            }
         }
-        app.buttons["tracker-save-day"].tap()
-        let fajrStatus = app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Fajr").firstMatch
-        XCTAssertTrue(fajrStatus.waitForExistence(timeout: 5))
-        XCTAssertEqual(fajrStatus.label, "Unrecorded", "An untouched prayer must never appear as Not prayed.")
+        XCTAssertTrue(app.buttons["tracker-status-Fajr"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tracker-edit-prayer-Fajr"].exists, "An unrecorded prayer has no edit pencil.")
 
-        app.buttons["tracker-edit-day"].tap()
         setTrackerPrayerStatus("Fajr", to: "onTime")
+        XCTAssertTrue(app.buttons["tracker-edit-prayer-Fajr"].waitForExistence(timeout: 5), "The pencil appears beside a recorded prayer.")
         setTrackerPrayerStatus("Dhuhr", to: "late")
         setTrackerPrayerStatus("Asr", to: "notPrayed")
-        app.buttons["tracker-save-day"].tap()
+        let fajrStatus = app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Fajr").firstMatch
+        XCTAssertTrue(fajrStatus.waitForExistence(timeout: 5))
         XCTAssertEqual(fajrStatus.label, "On time")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Dhuhr").firstMatch.label, "Late")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tracker-saved-status-Asr").firstMatch.label, "Not prayed")
 
-        app.buttons["tracker-edit-day"].tap()
         setTrackerPrayerStatus("Fajr", to: "late")
-        app.buttons["tracker-save-day"].tap()
-        XCTAssertEqual(fajrStatus.label, "Late", "The Edit action must update the previously saved entry.")
+        XCTAssertEqual(fajrStatus.label, "Late", "The row's pencil must update its previously saved entry.")
 
         let year = app.staticTexts["tracker-annual-year"]
         for _ in 0..<10 where !year.isHittable { tracker.swipeUp() }
@@ -120,13 +117,11 @@ final class ZakhoPrayerUITests: XCTestCase {
 
         app.buttons["tracker-previous-day"].tap()
         XCTAssertTrue(app.staticTexts["tracker-editor-day-date"].label.contains(String(components.day!)))
-        app.buttons["tracker-edit-day"].tap()
         setTrackerPrayerStatus("Fajr", to: "onTime")
         setTrackerPrayerStatus("Dhuhr", to: "late")
         setTrackerPrayerStatus("Asr", to: "notPrayed")
         setTrackerPrayerStatus("Maghrib", to: "unrecorded")
         setTrackerPrayerStatus("Isha", to: "onTime")
-        app.buttons["tracker-save-day"].tap()
 
         app.buttons["tracker-next-day"].tap()
         XCTAssertEqual(app.staticTexts["tracker-editor-day-date"].label, todayLabel)
@@ -182,7 +177,6 @@ final class ZakhoPrayerUITests: XCTestCase {
         let previousDay = app.buttons["tracker-previous-day"]
         for _ in 0..<daysBack { previousDay.tap() }
         XCTAssertTrue(app.staticTexts["tracker-editor-day-date"].label.contains(String(components.day!)))
-        app.buttons["tracker-edit-day"].tap()
         let prayedPicker = app.descendants(matching: .any).matching(identifier: "tracker-friday-prayed-picker").firstMatch
         let mosquePicker = app.descendants(matching: .any).matching(identifier: "tracker-friday-mosque-picker").firstMatch
         XCTAssertTrue(prayedPicker.waitForExistence(timeout: 5), "Friday has its own Jumu'ah prayer question.")
@@ -201,7 +195,6 @@ final class ZakhoPrayerUITests: XCTestCase {
         let mosqueYesOption = app.buttons.matching(identifier: "Yes").firstMatch
         XCTAssertTrue(mosqueYesOption.waitForExistence(timeout: 5))
         mosqueYesOption.tap()
-        app.buttons["tracker-save-day"].tap()
         XCTAssertEqual(app.staticTexts["tracker-editor-friday-prayed-status"].label, "Yes")
         XCTAssertEqual(app.staticTexts["tracker-editor-friday-mosque-status"].label, "Yes")
 
@@ -599,7 +592,8 @@ final class ZakhoPrayerUITests: XCTestCase {
     }
 
     private func setTrackerPrayerStatus(_ prayer: String, to status: String) {
-        let menu = app.buttons["tracker-status-\(prayer)"]
+        let editPencil = app.buttons["tracker-edit-prayer-\(prayer)"]
+        let menu = editPencil.exists ? editPencil : app.buttons["tracker-status-\(prayer)"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "Missing status menu for \(prayer).")
         menu.tap()
         let option = app.buttons["tracker-status-option-\(prayer)-\(status)"]

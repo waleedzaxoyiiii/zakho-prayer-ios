@@ -42,6 +42,8 @@ targets:
         type: resource
       - path: Sources/NotificationSounds/AdhanShort.wav
         type: resource
+      - path: Sources/NotificationSounds/AdhanFull.m4a
+        type: resource
       - path: Sources/NotificationSounds/SoftChime.wav
         type: resource
       - path: Sources/NotificationSounds/GentleBell.wav

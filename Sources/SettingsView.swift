@@ -2,7 +2,48 @@ import Foundation
 import SwiftUI
 import UIKit
 import WidgetKit
+import AVFoundation
+import LocalAuthentication
 import UniformTypeIdentifiers
+
+@MainActor
+private final class FullAdhanPreviewController: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    @Published private(set) var isPlaying = false
+    private var player: AVAudioPlayer?
+
+    func toggle() {
+        if isPlaying {
+            stop()
+            return
+        }
+        guard let url = Bundle.main.url(forResource: "AdhanFull", withExtension: "m4a") else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            self.player = player
+            player.delegate = self
+            player.prepareToPlay()
+            isPlaying = player.play()
+        } catch {
+            stop()
+        }
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        isPlaying = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        self.player = nil
+        isPlaying = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
 
 struct SettingsView: View {
     let trackerStore: PrayerTrackerStore
@@ -34,6 +75,7 @@ struct SettingsView: View {
     @State private var isApplying = false
     @State private var showingCityPicker = false
     @State private var stagedScene = BackgroundScene(rawValue: UserDefaults.standard.string(forKey: BackgroundScene.preferenceKey) ?? "") ?? .bridge
+    @StateObject private var fullAdhanPreview = FullAdhanPreviewController()
 
     private var accent: Color { AppAccentColor.color(named: appAccentColorName) }
 
@@ -132,6 +174,7 @@ struct SettingsView: View {
         }
         .tint(accent)
         .environment(\.appAccent, accent)
+        .onDisappear { fullAdhanPreview.stop() }
         .fontDesign(AppFontStyle(rawValue: appFontStyleName)?.design ?? .rounded)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
@@ -373,14 +416,15 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section(appLanguage == "ar" ? "أصوات التنبيه" : "Notification sounds") {
-                Link(appLanguage == "ar" ? "تسجيل الأذان · CC0" : "Human Adhan recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg")!)
+                Link(appLanguage == "ar" ? "الأذان · Atcovi · CC BY-SA 4.0" : "The Adhan · Atcovi · CC BY-SA 4.0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3")!)
+                Link("Creative Commons Attribution-ShareAlike 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/deed.en")!)
                 Link(appLanguage == "ar" ? "أجراس هادئة · ملكية عامة" : "Quiet little bells · public domain", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Soothing_jingling_little_bells_ambience.ogg")!)
                 Link(appLanguage == "ar" ? "رنين بريستول · BristolStories · CC BY 3.0" : "Bristol chimes · BristolStories (Freesound) · CC BY 3.0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Bristol_Chimes.ogg")!)
                 Link(appLanguage == "ar" ? "جرس الباب · CC0" : "Doorbell recording · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Sound_Effect_-_Door_Bell.ogg")!)
                 Link(appLanguage == "ar" ? "الأجراس اليدوية · CC0" : "Sleigh bells · CC0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav")!)
                 Link(appLanguage == "ar" ? "جرس المدرسة · ملكية عامة" : "Old school bell · public domain", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Old_school_bell_4.ogg")!)
                 Link("Creative Commons Attribution 3.0", destination: URL(string: "https://creativecommons.org/licenses/by/3.0/")!)
-                Text(appLanguage == "ar" ? "مقطع الأذان القصير 14 ثانية والمقطع الأطول 29 ثانية من موضع لاحق في التسجيل حتى لا يقتصر على «الله أكبر». يفرض iOS حدًا أقل من 30 ثانية لصوت الإشعار." : "The 14-second and 29-second Adhan excerpts use a later part of the recording so they are not just Takbir. iOS requires notification sound files to be shorter than 30 seconds.")
+                Text(appLanguage == "ar" ? "التسجيل الكامل متاح للتشغيل داخل الإعدادات. مقطعا الإشعار 29 و11 ثانية مقتطعان من التسجيل نفسه، مع الإشارة إلى تعديله، ويظلان بترخيص CC BY-SA 4.0. أصوات إشعارات iOS يجب أن تكون أقصر من 30 ثانية." : "The full recording is available to play in settings. The 29-second and 11-second notification excerpts come from the same recording, are identified as edits, and remain under CC BY-SA 4.0. iOS notification sounds must be shorter than 30 seconds.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -526,6 +570,24 @@ struct SettingsView: View {
             .pickerStyle(.menu)
             .accessibilityIdentifier("test-notification-sound")
 
+            Button {
+                fullAdhanPreview.toggle()
+            } label: {
+                Label(
+                    fullAdhanPreview.isPlaying
+                        ? AppLanguage.text(english: "Stop full Adhan", arabic: "إيقاف الأذان الكامل")
+                        : AppLanguage.text(english: "Play full Adhan", arabic: "تشغيل الأذان الكامل"),
+                    systemImage: fullAdhanPreview.isPlaying ? "stop.fill" : "play.fill"
+                )
+            }
+            .accessibilityIdentifier("full-adhan-preview")
+            Text(AppLanguage.text(
+                english: "The full recording plays here. iOS notification sounds must be shorter than 30 seconds, so notifications use the 29-second or short excerpt.",
+                arabic: "يُشغّل التسجيل الكامل هنا. يجب أن يكون صوت إشعار iOS أقصر من 30 ثانية، لذلك تستخدم الإشعارات المقطع الأطول 29 ثانية أو المقطع القصير."
+            ))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
             if notificationManager.permissionIsDenied || notificationManager.systemSettingsNeedAttention {
                 Button {
                     openNotificationSettings()
@@ -614,6 +676,7 @@ struct SettingsView: View {
 private struct TrackerPrivacySettings: View {
     @ObservedObject var store: PrayerTrackerStore
     @Environment(\.appAccent) private var accent
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("app.language") private var appLanguage = "en"
     @AppStorage("prayerTracker.faceIDLockEnabled.v1") private var faceIDLockEnabled = false
     @State private var showingBackupExporter = false
@@ -623,15 +686,41 @@ private struct TrackerPrivacySettings: View {
     @State private var showingRestoreConfirmation = false
     @State private var showingBackupAlert = false
     @State private var backupAlertMessage = ""
+    @State private var trackerAlertTitle = ""
+    @State private var isAuthenticatingFaceID = false
+
+    private var faceIDLockBinding: Binding<Bool> {
+        Binding(
+            get: { faceIDLockEnabled },
+            set: { enabled in
+                guard !isAuthenticatingFaceID else { return }
+                if enabled {
+                    guard !faceIDLockEnabled else { return }
+                    Task { await requestFaceIDEnablement() }
+                } else {
+                    faceIDLockEnabled = false
+                    TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
+                }
+            }
+        )
+    }
 
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $faceIDLockEnabled) {
+                Toggle(isOn: faceIDLockBinding) {
                     Label(t("Face ID lock", "قفل Face ID"), systemImage: "faceid")
                 }
                 .accessibilityIdentifier("tracker-face-id-lock-toggle")
-                Text(t("Protects only the Prayer Tracker and its history. Face ID is used when available; your device passcode is the fallback.", "يحمي قفل Face ID صفحة متابعة الصلاة وسجلها فقط. يُستخدم Face ID عند توفره، ورمز دخول الجهاز هو البديل."))
+                .disabled(isAuthenticatingFaceID)
+                if isAuthenticatingFaceID {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(t("Checking Face ID…", "جارٍ التحقق من Face ID…"))
+                            .font(.caption)
+                    }
+                }
+                Text(t("Enabling verifies you here first. It protects only the Prayer Tracker; your device passcode is the fallback when Face ID is unavailable.", "يطلب التفعيل التحقق هنا أولًا. يحمي صفحة متابعة الصلاة فقط، ويُستخدم رمز دخول الجهاز بديلًا عند تعذر Face ID."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } header: {
@@ -662,6 +751,11 @@ private struct TrackerPrivacySettings: View {
             }
         }
         .tint(accent)
+        .onChange(of: scenePhase) { phase in
+            if phase != .active {
+                TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
+            }
+        }
         .navigationTitle(t("Tracker & Privacy", "المتابعة والخصوصية"))
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(
@@ -683,7 +777,7 @@ private struct TrackerPrivacySettings: View {
             allowsMultipleSelection: false,
             onCompletion: handleBackupImport
         )
-        .alert(t("Tracker backup", "نسخة سجل الصلاة"), isPresented: $showingBackupAlert) {
+        .alert(trackerAlertTitle, isPresented: $showingBackupAlert) {
             Button(t("OK", "حسنًا"), role: .cancel) { }
         } message: {
             Text(backupAlertMessage)
@@ -707,8 +801,51 @@ private struct TrackerPrivacySettings: View {
     }
 
     private func showBackupMessage(_ message: String) {
+        trackerAlertTitle = t("Tracker backup", "نسخة سجل الصلاة")
         backupAlertMessage = message
         showingBackupAlert = true
+    }
+
+    @MainActor
+    private func requestFaceIDEnablement() async {
+        guard !isAuthenticatingFaceID else { return }
+        isAuthenticatingFaceID = true
+        defer { isAuthenticatingFaceID = false }
+
+        let context = LAContext()
+        context.localizedCancelTitle = t("Cancel", "إلغاء")
+        var policyError: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &policyError) else {
+            TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
+            trackerAlertTitle = t("Face ID", "Face ID")
+            backupAlertMessage = t(
+                "Set up Face ID or a device passcode in iPhone Settings to enable this lock.",
+                "أعد إعداد Face ID أو رمز دخول الجهاز من إعدادات iPhone لتفعيل هذا القفل."
+            )
+            showingBackupAlert = true
+            return
+        }
+
+        do {
+            let success = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: t("Verify to enable the private Prayer Tracker lock.", "تحقق لتفعيل قفل سجل متابعة الصلاة الخاص.")
+            )
+            guard success else {
+                TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
+                return
+            }
+            TrackerFaceIDAccessSession.markSettingsAuthenticationSucceeded()
+            faceIDLockEnabled = true
+        } catch {
+            TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
+            trackerAlertTitle = t("Face ID", "Face ID")
+            backupAlertMessage = t(
+                "Face ID was not verified, so the lock remains off. Try enabling it again.",
+                "لم يتم التحقق من Face ID، لذلك بقي القفل متوقفًا. أعد المحاولة لتفعيله."
+            )
+            showingBackupAlert = true
+        }
     }
 
     private func beginBackupExport() {
