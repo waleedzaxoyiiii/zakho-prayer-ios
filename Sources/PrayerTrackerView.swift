@@ -36,9 +36,28 @@ struct TrackerFaceIDSettingsGrant {
 @MainActor
 enum TrackerFaceIDAccessSession {
     private static var settingsGrant = TrackerFaceIDSettingsGrant()
+    private static var automaticAuthenticationGate = TrackerAutomaticAuthenticationGate()
+    private static var trackerUnlockedThisLaunch = false
 
     static var hasPendingSettingsAuthentication: Bool {
         settingsGrant.isPending
+    }
+
+    static var hasUnlockedTrackerThisLaunch: Bool {
+        trackerUnlockedThisLaunch
+    }
+
+    static func beginAutomaticTrackerAuthenticationIfNeeded() -> Bool {
+        automaticAuthenticationGate.beginIfNeeded()
+    }
+
+    static func markTrackerUnlocked() {
+        trackerUnlockedThisLaunch = true
+    }
+
+    static func resetTrackerAuthentication() {
+        trackerUnlockedThisLaunch = false
+        automaticAuthenticationGate.reset()
     }
 
     static func markSettingsAuthenticationSucceeded() {
@@ -58,7 +77,6 @@ public struct PrayerTrackerPage: View {
     @StateObject private var store: PrayerTrackerStore
     @EnvironmentObject private var prayerViewModel: PrayerViewModel
     @Environment(\.appAccent) private var accent
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("app.language") private var language = "en"
     @AppStorage("prayerTracker.weeklyGoal.v1") private var weeklyGoal = 5
     @AppStorage("prayerTracker.faceIDLockEnabled.v1") private var faceIDLockEnabled = false
@@ -70,10 +88,8 @@ public struct PrayerTrackerPage: View {
     @State private var statsScope = PrayerTrackerStatsPeriod.day
     @State private var showingHistory = false
     @State private var isAuthenticated = false
-    @State private var hasAuthenticatedThisPresentation = false
     @State private var isAuthenticating = false
     @State private var authenticationMessage: String?
-    @State private var automaticAuthenticationGate = TrackerAutomaticAuthenticationGate()
 
     public init(store: PrayerTrackerStore = PrayerTrackerStore(calendar: PrayerTrackerPage.selectedCityCalendar(), enableICloudSync: UserDefaults.standard.bool(forKey: PrayerTrackerStore.cloudSyncEnabledKey))) {
         _store = StateObject(wrappedValue: store)
@@ -121,62 +137,42 @@ public struct PrayerTrackerPage: View {
                 }
                 if faceIDLockEnabled {
                     if TrackerFaceIDAccessSession.consumeSettingsAuthentication() {
-                        hasAuthenticatedThisPresentation = true
+                        TrackerFaceIDAccessSession.markTrackerUnlocked()
                         isAuthenticated = true
                         authenticationMessage = nil
-                        automaticAuthenticationGate.reset()
-                    } else if hasAuthenticatedThisPresentation {
+                    } else if TrackerFaceIDAccessSession.hasUnlockedTrackerThisLaunch {
                         isAuthenticated = true
                     } else {
                         isAuthenticated = false
-                        if automaticAuthenticationGate.beginIfNeeded() {
+                        if TrackerFaceIDAccessSession.beginAutomaticTrackerAuthenticationIfNeeded() {
                             Task { await authenticateTracker() }
                         }
                     }
                 } else {
-                    hasAuthenticatedThisPresentation = false
                     isAuthenticated = true
-                    automaticAuthenticationGate.reset()
+                    TrackerFaceIDAccessSession.resetTrackerAuthentication()
                 }
             }
             .onChange(of: faceIDLockEnabled) { enabled in
                 if enabled {
                     authenticationMessage = nil
                     if TrackerFaceIDAccessSession.hasPendingSettingsAuthentication {
-                        hasAuthenticatedThisPresentation = true
+                        _ = TrackerFaceIDAccessSession.consumeSettingsAuthentication()
+                        TrackerFaceIDAccessSession.markTrackerUnlocked()
                         isAuthenticated = true
-                        automaticAuthenticationGate.reset()
+                    } else if TrackerFaceIDAccessSession.hasUnlockedTrackerThisLaunch {
+                        isAuthenticated = true
                     } else {
-                        hasAuthenticatedThisPresentation = false
                         isAuthenticated = false
-                        if automaticAuthenticationGate.beginIfNeeded() {
+                        if TrackerFaceIDAccessSession.beginAutomaticTrackerAuthenticationIfNeeded() {
                             Task { await authenticateTracker() }
                         }
                     }
                 } else {
                     TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
-                    hasAuthenticatedThisPresentation = false
+                    TrackerFaceIDAccessSession.resetTrackerAuthentication()
                     isAuthenticated = true
                     authenticationMessage = nil
-                    automaticAuthenticationGate.reset()
-                }
-            }
-            .onChange(of: scenePhase) { phase in
-                if phase != .active, faceIDLockEnabled {
-                    TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
-                    hasAuthenticatedThisPresentation = false
-                    isAuthenticated = false
-                    authenticationMessage = nil
-                    automaticAuthenticationGate.reset()
-                }
-            }
-            .onDisappear {
-                if faceIDLockEnabled {
-                    TrackerFaceIDAccessSession.clearPendingSettingsAuthentication()
-                    hasAuthenticatedThisPresentation = false
-                    isAuthenticated = false
-                    authenticationMessage = nil
-                    automaticAuthenticationGate.reset()
                 }
             }
         }
@@ -236,9 +232,8 @@ public struct PrayerTrackerPage: View {
                 localizedReason: t("Unlock your private prayer history", "افتح سجل صلواتك الخاص")
             )
             isAuthenticated = success
-            hasAuthenticatedThisPresentation = success
             if success {
-                automaticAuthenticationGate.reset()
+                TrackerFaceIDAccessSession.markTrackerUnlocked()
             }
         } catch {
             authenticationMessage = t("Authentication was not completed. Try again to open your prayer history.", "لم يكتمل التحقق. حاول مجددًا لفتح سجل صلواتك.")
