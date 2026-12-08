@@ -96,9 +96,9 @@ jobs:
               assert not any("/_CodeSignature/" in name for name in names), "IPA contains a code signature"
               app = plistlib.loads(package.read(app_info))
               widget = plistlib.loads(package.read(widget_info))
-              assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
+              assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zbang"
               assert app.get("CFBundleDisplayName") == "ZBang"
-              assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
+              assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zbang.widgets"
               assert app.get("CFBundleVersion") == "22" and app.get("CFBundleShortVersionString") == "1.1.20"
               assert widget.get("CFBundleVersion") == "22" and widget.get("CFBundleShortVersionString") == "1.1.20"
               assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"

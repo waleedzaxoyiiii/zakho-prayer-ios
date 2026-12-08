@@ -146,7 +146,7 @@ jobs:
           xcrun simctl boot "$DEVICE_13_ID" || true
           xcrun simctl bootstatus "$DEVICE_13_ID" -b
           xcrun simctl install "$DEVICE_13_ID" "$APP_PATH"
-          xcrun simctl launch "$DEVICE_13_ID" com.waleedzaxoy.zakhoprayer.new
+          xcrun simctl launch "$DEVICE_13_ID" com.waleedzaxoy.zbang
           sleep 8
           xcrun simctl io "$DEVICE_13_ID" screenshot build/simulator-validation/iphone-13-pro-max.png
 
@@ -269,7 +269,7 @@ jobs:
           import zipfile
 
           ipa = "build/ZakhoPrayer-unsigned.ipa"
-          app_id = "com.waleedzaxoy.zakhoprayer.new"
+          app_id = "com.waleedzaxoy.zbang"
           widget_id = app_id + ".widgets"
           app_plist_path = "Payload/ZakhoPrayer.app/Info.plist"
           widget_plist_path = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
@@ -385,8 +385,8 @@ jobs:
           import sys
 
           expected = (
-              (sys.argv[1], "com.waleedzaxoy.zakhoprayer.new"),
-              (sys.argv[2], "com.waleedzaxoy.zakhoprayer.new.widgets"),
+              (sys.argv[1], "com.waleedzaxoy.zbang"),
+              (sys.argv[2], "com.waleedzaxoy.zbang.widgets"),
           )
           group = "group.com.waleedzaxoy.zakhoprayer"
           team = sys.argv[3]
@@ -447,8 +447,8 @@ jobs:
               "teamID": os.environ["APPLE_TEAM_ID"],
               "signingStyle": "manual",
               "provisioningProfiles": {
-                  "com.waleedzaxoy.zakhoprayer.new": os.environ["APP_PROFILE_NAME"],
-                  "com.waleedzaxoy.zakhoprayer.new.widgets": os.environ["WIDGET_PROFILE_NAME"]
+                  "com.waleedzaxoy.zbang": os.environ["APP_PROFILE_NAME"],
+                  "com.waleedzaxoy.zbang.widgets": os.environ["WIDGET_PROFILE_NAME"]
               },
           }
           with open("build/ExportOptions.plist", "wb") as output:
