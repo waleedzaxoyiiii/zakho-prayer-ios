@@ -36,7 +36,7 @@ jobs:
           from pathlib import Path
           import wave
 
-          for sound_path in ("Sources/NotificationSounds/Takbir.wav", "Sources/NotificationSounds/AdhanShort.wav"):
+          for sound_path in ("Sources/NotificationSounds/Adhan30Sec.wav", "Sources/NotificationSounds/AdhanShort.wav"):
               with wave.open(sound_path, "rb") as sound:
                   duration = sound.getnframes() / sound.getframerate()
                   assert sound.getsampwidth() == 2 and sound.getnchannels() == 1, f"{sound_path} must be mono 16-bit PCM"
