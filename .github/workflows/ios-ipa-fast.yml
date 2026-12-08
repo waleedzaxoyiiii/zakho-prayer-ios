@@ -32,8 +32,8 @@ jobs:
           import plistlib
 
           project = Path("project.yml").read_text()
-          assert project.count('MARKETING_VERSION: "1.1.19"') == 2
-          assert project.count('CURRENT_PROJECT_VERSION: "21"') == 2
+          assert project.count('MARKETING_VERSION: "1.1.20"') == 2
+          assert project.count('CURRENT_PROJECT_VERSION: "22"') == 2
           group = "group.com.waleedzaxoy.zakhoprayer"
           for name in ("ZakhoPrayer.entitlements", "ZakhoPrayerWidgets.entitlements"):
               with open(name, "rb") as source:
@@ -60,8 +60,8 @@ jobs:
           set -euo pipefail
           APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/ZakhoPrayer.app"
           for PLIST in "$APP_PATH/Info.plist" "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"; do
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 21' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 21' "$PLIST"
-            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.19' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.19' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 22' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 22' "$PLIST"
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.1.20' "$PLIST" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.1.20' "$PLIST"
           done
           /usr/libexec/PlistBuddy -c 'Delete :NSExtension' "$APP_PATH/Info.plist" >/dev/null 2>&1 || true
 
@@ -73,12 +73,12 @@ jobs:
           test -s "$APP_PATH/PlugIns/ZakhoPrayerWidgets.appex/Assets.car"
           mkdir -p build/unsigned-ipa/Payload
           cp -R "$APP_PATH" build/unsigned-ipa/Payload/ZakhoPrayer.app
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/unsigned-ipa/Payload build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa
           python3 - <<'PY'
           import plistlib
           import zipfile
 
-          path = "build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa"
+          path = "build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa"
           app_info = "Payload/ZakhoPrayer.app/Info.plist"
           widget_info = "Payload/ZakhoPrayer.app/PlugIns/ZakhoPrayerWidgets.appex/Info.plist"
           with zipfile.ZipFile(path) as package:
@@ -96,18 +96,18 @@ jobs:
               assert app.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new"
               assert app.get("CFBundleDisplayName") == "ZBang"
               assert widget.get("CFBundleIdentifier") == "com.waleedzaxoy.zakhoprayer.new.widgets"
-              assert app.get("CFBundleVersion") == "21" and app.get("CFBundleShortVersionString") == "1.1.19"
-              assert widget.get("CFBundleVersion") == "21" and widget.get("CFBundleShortVersionString") == "1.1.19"
+              assert app.get("CFBundleVersion") == "22" and app.get("CFBundleShortVersionString") == "1.1.20"
+              assert widget.get("CFBundleVersion") == "22" and widget.get("CFBundleShortVersionString") == "1.1.20"
               assert app.get("NSFaceIDUsageDescription"), "App Info.plist is missing the Face ID usage description"
               assert "NSExtension" not in app
               assert widget.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension"
-          print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.19 (21).")
+          print(f"Validated unsigned IPA {path} with app and Lock Screen widget, version 1.1.20 (22).")
           PY
 
       - name: Upload unsigned iPhone IPA
         uses: actions/upload-artifact@v4
         with:
           name: ZakhoPrayer-iPhone-IPA
-          path: build/ZakhoPrayer-1.1.19-build-21-unsigned.ipa
+          path: build/ZakhoPrayer-1.1.20-build-22-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
