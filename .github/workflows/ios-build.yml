@@ -26,6 +26,9 @@ jobs:
           fi
           xcodegen --version
 
+      - name: Download Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
       - name: Generate Xcode project
         run: xcodegen generate
 
